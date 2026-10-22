@@ -2,11 +2,10 @@ import { useState } from "react"
 import { Link, useLoaderData, useRevalidator } from "react-router"
 import { CheckCircle2, Loader2, Send, XCircle } from "lucide-react"
 import type { Route } from "./+types/form.connect"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { CodeBlock, CopyField, InlineCode } from "~/components/code-block"
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert"
 import { Button } from "~/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs"
 import { Textarea } from "~/components/ui/textarea"
 import { fieldTitle } from "~/lib/labels"
@@ -87,7 +86,7 @@ const SAMPLE_FIELDS: FieldDef[] = [
 type TestResult = { status: number; body: string; ms: number } | { error: string }
 
 /** Sends a real submission from this page, the same way a site would. */
-function EndpointTester({ endpoint, initial, blockedHere }: { endpoint: string; initial: string; blockedHere: boolean }) {
+function EndpointTester({ endpoint, initial, blockedReason }: { endpoint: string; initial: string; blockedReason: string | null }) {
   const [body, setBody] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<TestResult | null>(null)
@@ -125,12 +124,12 @@ function EndpointTester({ endpoint, initial, blockedHere }: { endpoint: string; 
       <div className="grid gap-2">
         <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} className="font-mono text-xs" spellCheck={false} aria-label="Test submission body" />
         <div className="flex items-center gap-3">
-          <Button onClick={send} disabled={busy || blockedHere}>
+          <Button onClick={send} disabled={busy || blockedReason !== null}>
             {busy ? <Loader2 className="animate-spin" /> : <Send />} Send test submission
           </Button>
           <span className="text-xs text-muted-foreground">It is stored like any other submission.</span>
         </div>
-        {blockedHere && <p className="text-xs text-muted-foreground">Testing from here is not possible: this dashboard's address is not in the form's allowed origins.</p>}
+        {blockedReason && <p className="text-xs text-muted-foreground">{blockedReason}</p>}
       </div>
       <div className="min-w-0 rounded-lg border p-3 text-sm">
         {!result ? (
@@ -186,7 +185,7 @@ if (res.ok) {
   const tracker = `<script src="${origin}/f/${formId}/track.js" defer></script>`
 
   return (
-    <Page>
+    <Page className="gap-0">
       {!enabled && (
         <Alert>
           <XCircle />
@@ -203,13 +202,8 @@ if (res.ok) {
         </Alert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>1. Point your form at the endpoint</CardTitle>
-          <CardDescription>Use it as the action of an HTML form, or POST JSON to it from a script or a server.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <CopyField value={endpoint} label="Copy endpoint" />
+      <Section title="1. Point your form at the endpoint" description="Use it as the action of an HTML form, or POST JSON to it from a script or a server.">
+        <CopyField value={endpoint} label="Copy endpoint" />
           <Tabs defaultValue="html">
             <TabsList>
               <TabsTrigger value="html">HTML form</TabsTrigger>
@@ -237,40 +231,30 @@ if (res.ok) {
             <li>{redirect ? `After a plain HTML post, the browser goes to ${redirect}.` : "After a plain HTML post, the browser sees a short thank-you page. Set a redirect in Settings to send people to your own page."}</li>
             <li>{origins.length > 0 ? `Only these sites may post: ${origins.join(", ")}.` : "Any website may post to it. Limit that under Protection."}</li>
           </ul>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>2. Send a test</CardTitle>
-          <CardDescription>Check the endpoint from here before you change your site.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <EndpointTester endpoint={endpoint} initial={JSON.stringify(sampleData, null, 2)} blockedHere={!dashboardAllowed || !enabled || Boolean(turnstileSiteKey)} />
-          {turnstileSiteKey && <p className="mt-2 text-xs text-muted-foreground">Turnstile is required for this form, so a test from here would be refused. Test from your page instead.</p>}
-        </CardContent>
-      </Card>
+      <Section title="2. Send a test" description="Check the endpoint from here before you change your site.">
+        <EndpointTester endpoint={endpoint} initial={JSON.stringify(sampleData, null, 2)} blockedReason={
+              !enabled
+                ? "The form is switched off. Switch it on in Settings to test it."
+                : turnstileSiteKey
+                  ? "Turnstile is required for this form, so a test from here would be refused. Test from your page instead."
+                  : !dashboardAllowed
+                    ? "This dashboard's address is not in the form's allowed origins, so a test from here would be refused."
+                    : null
+            }
+          />
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>3. Count views (optional)</CardTitle>
-          <CardDescription>Add this to the page that shows the form to see views, started forms and the conversion rate under Analytics. No cookies, and no IP addresses are stored.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-2">
-          <CodeBlock code={tracker} language="markup" />
+      <Section title="3. Count views (optional)" description="Add this to the page that shows the form to see views, started forms and the conversion rate under Analytics. No cookies, and no IP addresses are stored.">
+        <CodeBlock code={tracker} language="markup" />
           <p className="text-xs text-muted-foreground">
             A form counts as started when someone clicks into a field of a form that posts here, or of any form with a <InlineCode>data-formbucket</InlineCode> attribute.
           </p>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Answers</CardTitle>
-          <CardDescription>What the endpoint returns to a script. A plain HTML post gets a page or your redirect instead.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[4rem_1fr] gap-x-4 gap-y-2 text-sm">
+      <Section title="Answers" description="What the endpoint returns to a script. A plain HTML post gets a page or your redirect instead.">
+        <dl className="grid grid-cols-[4rem_1fr] gap-x-4 gap-y-2 text-sm">
             {[
               ["200", <>Saved. <InlineCode>{"{ ok: true, id }"}</InlineCode></>],
               ["422", <>Fields missing or invalid. <InlineCode>{"{ ok: false, error, errors: [{ field, code, message }] }"}</InlineCode></>],
@@ -290,8 +274,7 @@ if (res.ok) {
               With <InlineCode>fetch</InlineCode>, read the Turnstile token with <InlineCode>turnstile.getResponse()</InlineCode>, send it as <InlineCode>cf-turnstile-response</InlineCode> and reset the widget after each submission: a token works once.
             </p>
           )}
-        </CardContent>
-      </Card>
+      </Section>
     </Page>
   )
 }

@@ -21,14 +21,14 @@ const TITLES: Record<BreakdownKind, string> = {
 export function BreakdownSheet({
   formId,
   kind,
-  range,
+  period,
   showViews,
   onClose,
   onSelectField,
 }: {
   formId: string
   kind: BreakdownKind | null
-  range: number
+  period: { query: string; label: string }
   showViews: boolean
   onClose: () => void
   onSelectField: (field: string) => void
@@ -43,7 +43,7 @@ export function BreakdownSheet({
 
   const load = (offset: number, query: string) => {
     if (!kind) return
-    fetcher.load(`/forms/${formId}/analytics/${kind}?range=${range}&offset=${offset}&q=${encodeURIComponent(query)}`)
+    fetcher.load(`/forms/${formId}/analytics/${kind}?${period.query}&offset=${offset}&q=${encodeURIComponent(query)}`)
   }
 
   // Reset whenever a different list is opened.
@@ -54,7 +54,7 @@ export function BreakdownSheet({
     setLoaded(false)
     if (kind) load(0, "")
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, range, formId])
+  }, [kind, period.query, formId])
 
   // Debounced search restarts from the first page.
   const firstRun = useRef(true)
@@ -88,7 +88,7 @@ export function BreakdownSheet({
       <SheetContent className="flex w-full flex-col overflow-hidden sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{kind ? TITLES[kind] : ""}</SheetTitle>
-          <SheetDescription>Last {range} days</SheetDescription>
+          <SheetDescription>{period.label}</SheetDescription>
         </SheetHeader>
 
         <div className="relative px-4">

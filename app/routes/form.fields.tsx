@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from "react"
 import { useFetcher, useLoaderData } from "react-router"
 import { ArrowDown, ArrowUp, BarChart3, ChevronDown, ChevronRight, ListChecks, Plus, Sparkles, Trash2 } from "lucide-react"
 import type { Route } from "./+types/form.fields"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
 import { SaveBar } from "~/components/save-bar"
 import { FieldInsightsSheet } from "~/components/field-insights-sheet"
 import { Badge } from "~/components/ui/badge"
 import { Button } from "~/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty"
 import { Input } from "~/components/ui/input"
 import { NativeSelect } from "~/components/ui/native-select"
@@ -227,26 +226,16 @@ export default function FieldsPage() {
   }, [testInput, defs, mode])
 
   return (
-    <Page>
-      <Card>
-        <CardHeader>
-          <CardTitle>Fields</CardTitle>
-          <CardDescription>Describe what a submission should contain. Until you switch on enforcement below, this is documentation only and every submission is accepted.</CardDescription>
-          {drafts.length > 0 && (
-            <CardAction className="flex gap-2">
-              {suggestions.length > 0 && (
+    <Page className="gap-0">
+      <Section title="Fields" description="Describe what a submission should contain. Until you switch on enforcement below, this is documentation only and every submission is accepted." actions={<>{suggestions.length > 0 && (
                 <Button type="button" variant="outline" size="sm" onClick={() => setDrafts((d) => [...d, ...suggestions.map(toDraft)])} title="Adds the field names found in your latest 50 submissions, with a guessed type">
                   <Sparkles /> Add {suggestions.length} found in submissions
                 </Button>
               )}
               <Button type="button" size="sm" onClick={addField}>
                 <Plus /> Add field
-              </Button>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent className="grid gap-2">
-          {drafts.length === 0 ? (
+              </Button></>}>
+        {drafts.length === 0 ? (
             <Empty className="border border-dashed">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -283,16 +272,10 @@ export default function FieldsPage() {
             ))
           )}
           <p className="pt-1 text-xs text-muted-foreground">Fields whose name starts with “_” are reserved for control values (like the honeypot) and are never stored.</p>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Enforcement</CardTitle>
-          <CardDescription>What happens to submissions that don't match the fields above.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <SwitchRow
+      <Section title="Enforcement" description="What happens to submissions that don't match the fields above.">
+        <SwitchRow
             title="Reject submissions that don't match"
             description={enforced ? "On: they get a 422 answer with a list of problems, and nothing is stored." : "Off: everything is accepted and stored. Use the tester below to see what would be rejected."}
           >
@@ -305,16 +288,11 @@ export default function FieldsPage() {
               <option value="keep">Keep them</option>
             </NativeSelect>
           </Field>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Try a submission</CardTitle>
-          <CardDescription>Paste a JSON body to see how it would be handled with the fields above, saved or not.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          <Textarea value={testInput} onChange={(e) => setTestInput(e.target.value)} rows={10} className="font-mono text-xs" spellCheck={false} aria-label="Test submission (JSON)" />
+      <Section title="Try a submission" description="Paste a JSON body to see how it would be handled with the fields above, saved or not.">
+        <div className="grid gap-3 md:grid-cols-2">
+<Textarea value={testInput} onChange={(e) => setTestInput(e.target.value)} rows={10} className="font-mono text-xs" spellCheck={false} aria-label="Test submission (JSON)" />
           <div className="min-w-0 rounded-lg border p-3 text-sm">
             {"problem" in test ? (
               <p className="text-muted-foreground">{test.problem}</p>
@@ -339,8 +317,8 @@ export default function FieldsPage() {
               </div>
             )}
           </div>
-        </CardContent>
-      </Card>
+</div>
+      </Section>
 
       <save.Form method="post" id="fields" hidden>
         <input type="hidden" name="fields" value={JSON.stringify(defs)} />

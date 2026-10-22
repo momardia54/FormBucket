@@ -1,11 +1,13 @@
 import type { FieldDef } from "~/lib/schema"
+import { bucketsOf, bucketSql, parsePeriod, type Period } from "~/lib/period"
 import type { FormConfig } from "./forms.server"
+import { EVENT_RETENTION_DAYS } from "./cron.server"
 
 const DAY = 86_400_000
 
-export type Range = 7 | 30 | 90
-export function parseRange(value: string | null): Range {
-  return value === "7" ? 7 : value === "90" ? 90 : 30
+/** The analytics period from a request's query string. "All time" starts at the form's creation. */
+export function periodFrom(url: URL, form: Pick<FormConfig, "created_at">): Period {
+  return parsePeriod(url.searchParams, Date.now(), form.created_at)
 }
 
 const jsonPath = (name: string) => `$."${name.replace(/"/g, "")}"`
@@ -24,7 +26,9 @@ function capped<T>(rows: T[], limit: number): Capped<T> {
 }
 
 export type Analytics = {
-  range: Range
+  period: Period
+  /** Views, rejections and blocks older than this are deleted, so earlier numbers are incomplete. Null when the period is within reach. */
+  eventsFrom: number | null
   totals: Record<"view" | "start" | "submit" | "reject" | "spam" | "blocked", number>
   visitors: { view: number; submit: number }
   daily: { date: string; label: string; view: number; submit: number; reject: number; blocked: number }[]
@@ -42,7 +46,7 @@ export type FieldStat = { name: string; type: string; required: boolean; filled:
 function dimensionStmt(
   env: Env,
   formId: string,
-  since: number,
+  p: Period,
   column: "country" | "referrer" | "device",
   limit: number,
   offset = 0,
@@ -52,42 +56,41 @@ function dimensionStmt(
     `SELECT COALESCE(${column}, 'unknown') AS name,
             SUM(CASE WHEN type = 'view' THEN 1 ELSE 0 END) AS view,
             SUM(CASE WHEN type = 'submit' THEN 1 ELSE 0 END) AS submit
-     FROM events WHERE form_id = ? AND created_at >= ? AND type IN ('view', 'submit')
+     FROM events WHERE form_id = ? AND created_at BETWEEN ? AND ? AND type IN ('view', 'submit')
        AND (? = '' OR instr(lower(COALESCE(${column}, 'unknown')), lower(?)) > 0)
      GROUP BY name ORDER BY submit DESC, view DESC, name ASC LIMIT ? OFFSET ?`
-  ).bind(formId, since, q, q, limit, offset)
+  ).bind(formId, p.from, p.to, q, q, limit, offset)
 }
 
-function rejectionStmt(env: Env, formId: string, since: number, limit: number, offset = 0, q = "") {
+function rejectionStmt(env: Env, formId: string, p: Period, limit: number, offset = 0, q = "") {
   return env.DB.prepare(
     `SELECT json_extract(j.value, '$.field') AS field, json_extract(j.value, '$.code') AS code, COUNT(*) AS count
      FROM events e, json_each(e.detail) j
-     WHERE e.form_id = ? AND e.type = 'reject' AND e.created_at >= ?
+     WHERE e.form_id = ? AND e.type = 'reject' AND e.created_at BETWEEN ? AND ?
        AND (? = '' OR instr(lower(json_extract(j.value, '$.field') || ' ' || json_extract(j.value, '$.code')), lower(?)) > 0)
      GROUP BY field, code ORDER BY count DESC, field ASC, code ASC LIMIT ? OFFSET ?`
-  ).bind(formId, since, q, q, limit, offset)
+  ).bind(formId, p.from, p.to, q, q, limit, offset)
 }
 
-async function dimension(env: Env, formId: string, since: number, column: "country" | "referrer" | "device", limit: number, offset = 0, q = "") {
-  return (await dimensionStmt(env, formId, since, column, limit, offset, q).all<DimensionRow>()).results
+async function dimension(env: Env, formId: string, p: Period, column: "country" | "referrer" | "device", limit: number, offset = 0, q = "") {
+  return (await dimensionStmt(env, formId, p, column, limit, offset, q).all<DimensionRow>()).results
 }
 
-async function rejectionRows(env: Env, formId: string, since: number, limit: number, offset = 0, q = "") {
-  return (await rejectionStmt(env, formId, since, limit, offset, q).all<RejectionRow>()).results
+async function rejectionRows(env: Env, formId: string, p: Period, limit: number, offset = 0, q = "") {
+  return (await rejectionStmt(env, formId, p, limit, offset, q).all<RejectionRow>()).results
 }
 
 export type BreakdownKind = "countries" | "sites" | "devices" | "rejections"
 export const BREAKDOWN_KINDS: BreakdownKind[] = ["countries", "sites", "devices", "rejections"]
 
 /** One page of a full breakdown list, for the "View all" panels. */
-export async function getBreakdownPage(env: Env, formId: string, range: Range, kind: BreakdownKind, q: string, offset: number) {
-  const since = Date.now() - range * DAY
+export async function getBreakdownPage(env: Env, formId: string, p: Period, kind: BreakdownKind, q: string, offset: number) {
   const query = q.trim().slice(0, 100)
   const start = Math.max(0, Math.min(offset, 100_000))
   const rows =
     kind === "rejections"
-      ? await rejectionRows(env, formId, since, PAGE_SIZE + 1, start, query)
-      : await dimension(env, formId, since, kind === "countries" ? "country" : kind === "sites" ? "referrer" : "device", PAGE_SIZE + 1, start, query)
+      ? await rejectionRows(env, formId, p, PAGE_SIZE + 1, start, query)
+      : await dimension(env, formId, p, kind === "countries" ? "country" : kind === "sites" ? "referrer" : "device", PAGE_SIZE + 1, start, query)
   return { kind, offset: start, hasMore: rows.length > PAGE_SIZE, rows: rows.slice(0, PAGE_SIZE) }
 }
 
@@ -111,32 +114,34 @@ export async function fieldNamesFor(env: Env, form: FormConfig): Promise<{ name:
   return mergeFieldNames(form, recent.results)
 }
 
-export async function getAnalytics(env: Env, form: FormConfig, range: Range): Promise<Analytics> {
+export async function getAnalytics(env: Env, form: FormConfig, p: Period): Promise<Analytics> {
   const now = Date.now()
-  const since = now - range * DAY
   const id = form.id
+  const bucket = bucketSql(p.bucket)
 
-  // One round trip for everything (each separate query is a network hop to D1).
+  // One round trip for everything (each separate query is a network hop to D1). Submissions are counted from
+  // the submissions table, which is kept; views, rejections and blocks come from events, which are pruned.
   const r = await env.DB.batch([
-    env.DB.prepare("SELECT type, COUNT(*) AS c FROM events WHERE form_id = ? AND created_at >= ? GROUP BY type").bind(id, since),
+    env.DB.prepare("SELECT type, COUNT(*) AS c FROM events WHERE form_id = ? AND created_at BETWEEN ? AND ? AND type != 'submit' GROUP BY type").bind(id, p.from, p.to),
     env.DB.prepare(
-      `SELECT type, COUNT(DISTINCT visitor) AS c FROM events WHERE form_id = ? AND created_at >= ? AND type IN ('view', 'submit')
+      `SELECT type, COUNT(DISTINCT visitor) AS c FROM events WHERE form_id = ? AND created_at BETWEEN ? AND ? AND type IN ('view', 'submit')
        GROUP BY type`
-    ).bind(id, since),
+    ).bind(id, p.from, p.to),
     env.DB.prepare(
-      `SELECT date(created_at / 1000, 'unixepoch') AS d, type, COUNT(*) AS c FROM events
-       WHERE form_id = ? AND created_at >= ? GROUP BY d, type`
-    ).bind(id, since),
-    rejectionStmt(env, id, since, REJECTION_CARD_LIMIT + 1),
+      `SELECT ${bucket} AS d, type, COUNT(*) AS c FROM events
+       WHERE form_id = ? AND created_at BETWEEN ? AND ? AND type != 'submit' GROUP BY d, type`
+    ).bind(id, p.from, p.to),
+    rejectionStmt(env, id, p, REJECTION_CARD_LIMIT + 1),
     env.DB.prepare(
       `SELECT json_extract(detail, '$.reason') AS reason, COUNT(*) AS count FROM events
-       WHERE form_id = ? AND created_at >= ? AND type IN ('blocked', 'spam') GROUP BY reason ORDER BY count DESC LIMIT 6`
-    ).bind(id, since),
-    dimensionStmt(env, id, since, "country", CARD_LIMIT + 1),
-    dimensionStmt(env, id, since, "referrer", CARD_LIMIT + 1),
-    dimensionStmt(env, id, since, "device", CARD_LIMIT + 1),
+       WHERE form_id = ? AND created_at BETWEEN ? AND ? AND type IN ('blocked', 'spam') GROUP BY reason ORDER BY count DESC LIMIT 6`
+    ).bind(id, p.from, p.to),
+    dimensionStmt(env, id, p, "country", CARD_LIMIT + 1),
+    dimensionStmt(env, id, p, "referrer", CARD_LIMIT + 1),
+    dimensionStmt(env, id, p, "device", CARD_LIMIT + 1),
     env.DB.prepare("SELECT COUNT(*) AS c FROM submissions WHERE form_id = ?").bind(id),
     recentKeysStmt(env, id),
+    env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS c FROM submissions WHERE form_id = ? AND created_at BETWEEN ? AND ? GROUP BY d`).bind(id, p.from, p.to),
   ])
   const rows = <T,>(i: number) => r[i].results as T[]
   const totalsRes = { results: rows<{ type: string; c: number }>(0) }
@@ -151,27 +156,27 @@ export async function getAnalytics(env: Env, form: FormConfig, range: Range): Pr
 
   const totals = { view: 0, start: 0, submit: 0, reject: 0, spam: 0, blocked: 0 }
   for (const r of totalsRes.results) totals[r.type as keyof typeof totals] = r.c
+  const submitted = rows<{ d: string; c: number }>(10)
+  totals.submit = submitted.reduce((n, row) => n + row.c, 0)
   const visitors = { view: 0, submit: 0 }
   for (const r of visitorsRes.results) visitors[r.type as "view" | "submit"] = r.c
 
-  // Fill every day of the range so the chart has no gaps.
-  const byDay = new Map<string, { view: number; submit: number; reject: number; blocked: number }>()
-  for (let i = range - 1; i >= 0; i--) {
-    byDay.set(new Date(now - i * DAY).toISOString().slice(0, 10), { view: 0, submit: 0, reject: 0, blocked: 0 })
+  // Every bucket of the period, so the chart has no gaps.
+  const buckets = bucketsOf(p)
+  const byKey = new Map(buckets.map((b) => [b.key, { view: 0, submit: 0, reject: 0, blocked: 0 }]))
+  for (const row of submitted) {
+    const b = byKey.get(row.d)
+    if (b) b.submit += row.c
   }
-  for (const r of dailyRes.results) {
-    const day = byDay.get(r.d)
-    if (!day) continue
-    if (r.type === "view") day.view += r.c
-    else if (r.type === "submit") day.submit += r.c
-    else if (r.type === "reject") day.reject += r.c
-    else if (r.type === "blocked" || r.type === "spam") day.blocked += r.c
+  for (const row of dailyRes.results) {
+    const b = byKey.get(row.d)
+    if (!b) continue
+    if (row.type === "view") b.view += row.c
+    else if (row.type === "reject") b.reject += row.c
+    else if (row.type === "blocked" || row.type === "spam") b.blocked += row.c
   }
-  const daily = [...byDay.entries()].map(([date, v]) => ({
-    date,
-    label: new Date(date + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
-    ...v,
-  }))
+  const daily = buckets.map((b) => ({ date: b.key, label: b.label, ...byKey.get(b.key)! }))
+  const eventsCutoff = now - EVENT_RETENTION_DAYS * DAY
 
   // Fill rate per field in one pass.
   const names = mergeFieldNames(form, rows<{ data: string }>(9)).slice(0, 60)
@@ -181,8 +186,8 @@ export async function getAnalytics(env: Env, form: FormConfig, range: Range): Pr
       .map((_, i) => `SUM(CASE WHEN json_extract(data, ?) IS NOT NULL AND json_extract(data, ?) != '' THEN 1 ELSE 0 END) AS f${i}`)
       .join(", ")
     const binds = names.flatMap((n) => [jsonPath(n.name), jsonPath(n.name)])
-    const row = await env.DB.prepare(`SELECT COUNT(*) AS total, ${sums} FROM submissions WHERE form_id = ? AND created_at >= ?`)
-      .bind(...binds, id, since)
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS total, ${sums} FROM submissions WHERE form_id = ? AND created_at BETWEEN ? AND ?`)
+      .bind(...binds, id, p.from, p.to)
       .first<Record<string, number>>()
     fields = names.map((n, i) => ({
       name: n.name,
@@ -195,7 +200,9 @@ export async function getAnalytics(env: Env, form: FormConfig, range: Range): Pr
   }
 
   return {
-    range,
+    period: p,
+    // Only when there could be older data: the period reaches back past the cutoff, and so does the form.
+    eventsFrom: p.from < eventsCutoff && form.created_at < eventsCutoff ? eventsCutoff : null,
     totals,
     visitors,
     daily,
@@ -221,8 +228,7 @@ export type FieldInsights = {
   rejections: { code: string; count: number }[]
 }
 
-export async function getFieldInsights(env: Env, form: FormConfig, name: string, range: Range): Promise<FieldInsights> {
-  const since = Date.now() - range * DAY
+export async function getFieldInsights(env: Env, form: FormConfig, name: string, p: Period): Promise<FieldInsights> {
   const path = jsonPath(name)
   const def = form.fields.find((f) => f.name === name) ?? null
 
@@ -232,13 +238,13 @@ export async function getFieldInsights(env: Env, form: FormConfig, name: string,
       `SELECT COUNT(*) AS total,
         SUM(CASE WHEN json_extract(data, ?1) IS NOT NULL AND json_extract(data, ?1) != '' THEN 1 ELSE 0 END) AS filled,
         COUNT(DISTINCT json_extract(data, ?1)) AS distinct_values
-       FROM submissions WHERE form_id = ?2 AND created_at >= ?3`
-    ).bind(path, form.id, since),
+       FROM submissions WHERE form_id = ?2 AND created_at BETWEEN ?3 AND ?4`
+    ).bind(path, form.id, p.from, p.to),
     env.DB.prepare(
       `SELECT CAST(json_extract(data, ?1) AS TEXT) AS value, COUNT(*) AS count FROM submissions
-       WHERE form_id = ?2 AND created_at >= ?3 AND json_extract(data, ?1) IS NOT NULL AND json_extract(data, ?1) != ''
+       WHERE form_id = ?2 AND created_at BETWEEN ?3 AND ?4 AND json_extract(data, ?1) IS NOT NULL AND json_extract(data, ?1) != ''
        GROUP BY value ORDER BY count DESC, value ASC LIMIT 50`
-    ).bind(path, form.id, since),
+    ).bind(path, form.id, p.from, p.to),
     env.DB.prepare(
       `SELECT CAST(json_extract(data, ?1) AS TEXT) AS value, created_at FROM submissions
        WHERE form_id = ?2 AND json_extract(data, ?1) IS NOT NULL AND json_extract(data, ?1) != ''
@@ -246,16 +252,16 @@ export async function getFieldInsights(env: Env, form: FormConfig, name: string,
     ).bind(path, form.id),
     env.DB.prepare(
       `SELECT json_extract(j.value, '$.code') AS code, COUNT(*) AS count FROM events e, json_each(e.detail) j
-       WHERE e.form_id = ?1 AND e.type = 'reject' AND e.created_at >= ?2 AND json_extract(j.value, '$.field') = ?3
+       WHERE e.form_id = ?1 AND e.type = 'reject' AND e.created_at BETWEEN ?2 AND ?4 AND json_extract(j.value, '$.field') = ?3
        GROUP BY code ORDER BY count DESC`
-    ).bind(form.id, since, name),
+    ).bind(form.id, p.from, name, p.to),
   ]
   if (isNumeric) {
     statements.push(
       env.DB.prepare(
         `SELECT MIN(json_extract(data, ?1)) AS min, MAX(json_extract(data, ?1)) AS max, AVG(json_extract(data, ?1)) AS avg
-         FROM submissions WHERE form_id = ?2 AND created_at >= ?3 AND typeof(json_extract(data, ?1)) IN ('integer', 'real')`
-      ).bind(path, form.id, since)
+         FROM submissions WHERE form_id = ?2 AND created_at BETWEEN ?3 AND ?4 AND typeof(json_extract(data, ?1)) IN ('integer', 'real')`
+      ).bind(path, form.id, p.from, p.to)
     )
   }
   const res = await env.DB.batch(statements)

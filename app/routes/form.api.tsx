@@ -3,11 +3,10 @@ import { Link, useFetcher, useLoaderData } from "react-router"
 import { formatDistanceToNow } from "date-fns"
 import { KeyRound, Loader2, MoreHorizontal } from "lucide-react"
 import type { Route } from "./+types/form.api"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { CodeBlock, CopyField, InlineCode } from "~/components/code-block"
 import { Badge } from "~/components/ui/badge"
 import { Button } from "~/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "~/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table"
@@ -114,23 +113,13 @@ curl -H "Authorization: Bearer $FORMBUCKET_KEY" "${base}/submissions?after=0&lim
 curl -H "Authorization: Bearer $FORMBUCKET_KEY" "${base}/submissions?after=42"`
 
   return (
-    <Page>
-      <Card>
-        <CardHeader>
-          <CardTitle>Read submissions from your apps</CardTitle>
-          <CardDescription>
-            Give each app a <strong className="font-medium text-foreground">consumer</strong> name. FormBucket remembers how far each one has read, so every pull returns only what it has not acknowledged yet.
-          </CardDescription>
-          <CardAction>
-            <Button asChild variant="outline" size="sm">
+    <Page className="gap-0">
+      <Section title="Read submissions from your apps" description={<>Give each app a <strong className="font-medium text-foreground">consumer</strong> name. FormBucket remembers how far each one has read, so every pull returns only what it has not acknowledged yet.</>} actions={<><Button asChild variant="outline" size="sm">
               <Link to="/keys">
                 <KeyRound /> API keys
               </Link>
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <CopyField value={base} label="Copy base URL" />
+            </Button></>}>
+        <CopyField value={base} label="Copy base URL" />
           <Tabs defaultValue="curl">
             <TabsList>
               <TabsTrigger value="curl">cURL</TabsTrigger>
@@ -151,16 +140,10 @@ curl -H "Authorization: Bearer $FORMBUCKET_KEY" "${base}/submissions?after=42"`
               <CodeBlock code={stateless} language="bash" />
             </TabsContent>
           </Tabs>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Consumers</CardTitle>
-          <CardDescription>Apps that have pulled from this form, and how many submissions each has not acknowledged yet.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {consumers.length === 0 ? (
+      <Section title="Consumers" description="Apps that have pulled from this form, and how many submissions each has not acknowledged yet.">
+        {consumers.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               None yet. A consumer appears the first time an app calls <InlineCode>/consumers/&lt;name&gt;/pull</InlineCode>.
             </p>
@@ -213,18 +196,10 @@ curl -H "Authorization: Bearer $FORMBUCKET_KEY" "${base}/submissions?after=42"`
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Endpoints</CardTitle>
-          <CardDescription>
-            Relative to <InlineCode>{origin}/api/v1</InlineCode>. <strong className="font-medium text-foreground">Read</strong> keys can use the GET endpoints except pull; <strong className="font-medium text-foreground">consume</strong> keys can use all of them.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto rounded-lg border">
+      <Section title="Endpoints" description={<>Relative to <InlineCode>{origin}/api/v1</InlineCode>. <strong className="font-medium text-foreground">Read</strong> keys can use the GET endpoints except pull; <strong className="font-medium text-foreground">consume</strong> keys can use all of them.</>}>
+        <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableBody>
                 {[
@@ -251,8 +226,7 @@ curl -H "Authorization: Bearer $FORMBUCKET_KEY" "${base}/submissions?after=42"`
               </TableBody>
             </Table>
           </div>
-        </CardContent>
-      </Card>
+      </Section>
 
       <Dialog open={pending !== null} onOpenChange={(next) => !busy && !next && setPending(null)}>
         {pending && (

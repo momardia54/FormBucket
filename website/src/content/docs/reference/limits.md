@@ -12,5 +12,5 @@ Approximate; check Cloudflare's current limits for your plan.
 - The submissions table shows 50 rows per page and searches on the server; exports cover up to 100,000. Bulk delete takes up to 100 at a time.
 - A pull API page holds up to 500 entries and stops growing past about 5 MB of submission data (it always contains at least one entry), with `has_more: true`.
 - Data retention deletes up to 5,000 submissions per form per hour.
-- Analytics events are kept 180 days, webhook delivery logs 60 days.
+- Analytics events are kept 180 days, webhook delivery logs 60 days. The analytics period can be up to 5 years (custom range); submission counts are complete for the whole period, event-based numbers for the last 180 days.
 - Long polling holds a Worker request open for up to 25 seconds.

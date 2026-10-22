@@ -5,6 +5,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "rec
 import type { Route } from "./+types/form.analytics"
 import { Page } from "~/components/page-header"
 import { FieldInsightsSheet } from "~/components/field-insights-sheet"
+import { PeriodPicker } from "~/components/period-picker"
+import { formatDay } from "~/lib/period"
 import { BreakdownSheet } from "~/components/breakdown-sheet"
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert"
 import { Badge } from "~/components/ui/badge"
@@ -14,15 +16,15 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 import { blockReasonLabel, countryLabel, deviceLabel, fieldTitle, rejectionLabel } from "~/lib/labels"
 import { cn } from "~/lib/utils"
 import { requireForm } from "~/server/dashboard.server"
-import { getAnalytics, parseRange, type BreakdownKind, type DimensionRow } from "~/server/analytics.server"
+import { getAnalytics, periodFrom, type BreakdownKind, type DimensionRow } from "~/server/analytics.server"
 
 export const meta: Route.MetaFunction = () => [{ title: "Analytics | FormBucket" }]
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const env = context.cloudflare.env
   const form = await requireForm(request, env, params.formId)
-  const range = parseRange(new URL(request.url).searchParams.get("range"))
-  return { formId: form.id, originsSet: form.allowed_origins.length > 0, analytics: await getAnalytics(env, form, range) }
+  const period = periodFrom(new URL(request.url), form)
+  return { formId: form.id, originsSet: form.allowed_origins.length > 0, analytics: await getAnalytics(env, form, period) }
 }
 
 // Series colors in fixed order (see app.css): submitted, rejected, blocked.
@@ -121,21 +123,21 @@ export default function AnalyticsPage() {
   return (
     <Page wide>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Last {a.range} days, in UTC.</p>
-        <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Period">
-          {[7, 30, 90].map((d) => (
-            <Link
-              key={d}
-              to={`?range=${d}`}
-              preventScrollReset
-              aria-current={a.range === d ? "true" : undefined}
-              className={cn("rounded px-3 py-1 text-xs font-medium", a.range === d ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              {d} days
-            </Link>
-          ))}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {formatDay(a.period.from)} – {formatDay(a.period.to)} · {a.period.days.toLocaleString("en-US")} days, shown by {a.period.bucket}, in UTC
+        </p>
+        <PeriodPicker period={a.period} />
       </div>
+
+      {a.eventsFrom !== null && (
+        <Alert>
+          <Info />
+          <AlertTitle>Views, rejections and blocks only go back 180 days</AlertTitle>
+          <AlertDescription>
+            <p>Analytics events are deleted after 180 days, so before {formatDay(a.eventsFrom)} only submissions are counted. Submissions are kept for as long as the form's retention setting allows.</p>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {!tracking && (
         <Alert>
@@ -186,7 +188,9 @@ export default function AnalyticsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{chart === "outcomes" ? "Submissions per day" : "Views per day"}</CardTitle>
+          <CardTitle className="text-base">
+            {chart === "outcomes" ? "Submissions" : "Views"} per {a.period.bucket}
+          </CardTitle>
           <CardDescription>{chart === "outcomes" ? "Every attempt, by what happened to it" : "Page views reported by the tracking script"}</CardDescription>
           {tracking && (
             <CardAction className="inline-flex rounded-md border p-0.5">
@@ -343,8 +347,8 @@ export default function AnalyticsPage() {
         </CardContent>
       </Card>
 
-      <BreakdownSheet formId={formId} kind={viewAll} range={a.range} showViews={tracking} onClose={() => setViewAll(null)} onSelectField={setField} />
-      <FieldInsightsSheet formId={formId} field={field} range={a.range} onClose={() => setField(null)} />
+      <BreakdownSheet formId={formId} kind={viewAll} period={a.period} showViews={tracking} onClose={() => setViewAll(null)} onSelectField={setField} />
+      <FieldInsightsSheet formId={formId} field={field} period={a.period} onClose={() => setField(null)} />
     </Page>
   )
 }

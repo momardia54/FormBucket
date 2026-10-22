@@ -2,12 +2,11 @@ import { useState } from "react"
 import { redirect, useFetcher, useLoaderData } from "react-router"
 import { Loader2 } from "lucide-react"
 import type { Route } from "./+types/form.settings"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
 import { SaveBar } from "~/components/save-bar"
 import { InlineCode } from "~/components/code-block"
 import { Button } from "~/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog"
 import { Input } from "~/components/ui/input"
 import { NativeSelect } from "~/components/ui/native-select"
@@ -70,20 +69,13 @@ export default function SettingsPage() {
   const retentionChoices = [...new Set<number>([...RETENTION_CHOICES, Number(saved.retention_days)])].sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b))
 
   return (
-    <Page>
-      <save.Form method="post" id="settings" className="grid gap-6">
+    <Page className="gap-0">
+      <save.Form method="post" id="settings" className="grid">
         <input type="hidden" name="intent" value="save" />
         <input type="hidden" name="enabled" value={String(draft.enabled)} />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>General</CardTitle>
-            <CardDescription>
-              The form id <InlineCode>{id}</InlineCode> is part of the endpoint and never changes, so renaming is safe.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            <Field id="name" label="Name" error={errors.name}>
+        <Section title="General" description={<>The form id <InlineCode>{id}</InlineCode> is part of the endpoint and never changes, so renaming is safe.</>}>
+          <Field id="name" label="Name" error={errors.name}>
               <Input id="name" name="name" value={draft.name} onChange={(e) => set("name", e.target.value)} maxLength={80} required />
             </Field>
             <Field id="description" label="Description" hint="Optional. Shown on the forms overview." error={errors.description}>
@@ -95,28 +87,16 @@ export default function SettingsPage() {
             >
               <Switch checked={draft.enabled} onCheckedChange={(v) => set("enabled", v)} aria-label="Accept submissions" />
             </SwitchRow>
-          </CardContent>
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>After submitting</CardTitle>
-            <CardDescription>Where a browser goes after a plain HTML form post. Requests sent with fetch get a JSON answer instead.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Field id="redirect_url" label="Redirect to" hint="Leave empty to show a simple thank-you page." error={errors.redirect_url}>
+        <Section title="After submitting" description="Where a browser goes after a plain HTML form post. Requests sent with fetch get a JSON answer instead.">
+          <Field id="redirect_url" label="Redirect to" hint="Leave empty to show a simple thank-you page." error={errors.redirect_url}>
               <Input id="redirect_url" name="redirect_url" type="url" value={draft.redirect_url} onChange={(e) => set("redirect_url", e.target.value)} placeholder="https://example.com/thanks" />
             </Field>
-          </CardContent>
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Data retention</CardTitle>
-            <CardDescription>Older submissions are deleted automatically once an hour. Analytics events are kept for 180 days either way.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Field id="retention_days" label="Keep submissions for" error={errors.retention_days} className="max-w-xs">
+        <Section title="Data retention" description="Older submissions are deleted automatically once an hour. Analytics events are kept for 180 days either way.">
+          <Field id="retention_days" label="Keep submissions for" error={errors.retention_days} className="max-w-xs">
               <NativeSelect id="retention_days" name="retention_days" value={draft.retention_days} onChange={(e) => set("retention_days", e.target.value)}>
                 {retentionChoices.map((d) => (
                   <option key={d} value={String(d)}>
@@ -125,18 +105,12 @@ export default function SettingsPage() {
                 ))}
               </NativeSelect>
             </Field>
-          </CardContent>
-        </Card>
+        </Section>
 
       </save.Form>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>About this install</CardTitle>
-          <CardDescription>Useful when you report a problem.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
+      <Section title="About this install" description="Useful when you report a problem.">
+        <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">FormBucket version</dt>
             <dd className="font-mono text-xs">{install.appVersion}</dd>
             <dt className="text-muted-foreground">Database schema</dt>
@@ -144,20 +118,13 @@ export default function SettingsPage() {
             <dt className="text-muted-foreground">Install id</dt>
             <dd className="font-mono text-xs">{install.installId ?? "unknown"}</dd>
           </dl>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card className="border-destructive/40">
-        <CardHeader>
-          <CardTitle>Delete this form</CardTitle>
-          <CardDescription>Removes the form with all its submissions, analytics, webhook history and pull API consumers. This cannot be undone.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
+      <Section title="Delete this form" description="Removes the form with all its submissions, analytics, webhook history and pull API consumers. This cannot be undone." tone="danger">
+        <Button variant="destructive" className="justify-self-start" onClick={() => setDeleteOpen(true)}>
             Delete form
           </Button>
-        </CardContent>
-      </Card>
+      </Section>
 
       <Dialog
         open={deleteOpen}

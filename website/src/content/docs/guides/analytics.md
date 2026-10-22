@@ -11,7 +11,9 @@ sidebar:
 
 ![Field Insights](/screenshots/field-insights.jpg)
 
-Every form has an **Analytics** page with a 7, 30 or 90 day range.
+Every form has an **Analytics** tab. Choose the period at the top right: the last 7, 30 or 90 days, the last 6 or 12 months, all time (since the form was created), or a custom range of dates. Periods up to 93 days are shown by day, up to 400 days by week (starting Monday), longer ones by month. Everything is in UTC, and the address keeps the period (`?range=365` or `?from=2026-01-01&to=2026-03-31`), so you can bookmark or share it.
+
+*Submitted* counts come from the stored submissions, so they reach back as far as your [data retention](/guides/dashboard/#data-retention) allows. Views, starts, rejections and blocks are analytics events, which are kept for 180 days; when a period reaches further back, a notice says from which date those numbers are complete.
 
 | Metric | Source |
 |---|---|

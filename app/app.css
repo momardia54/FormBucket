@@ -120,6 +120,12 @@ html.dark {
 }
 
 @layer base {
+  /* Grid and flex children default to their content's width; long code lines would push them out of their column. */
+  [data-slot="card-content"] > *,
+  [data-slot="tabs"],
+  [data-slot="tabs-content"] {
+    min-width: 0;
+  }
   * {
     @apply border-border outline-ring/50;
   }

@@ -52,11 +52,36 @@ export function PageTitle({ title, description, actions, className }: { title: R
   )
 }
 
-/** Content area. Lines up with the form header; settings-style pages keep a narrower, readable column. */
-export function Page({ children, wide = false, className }: { children: React.ReactNode; wide?: boolean; className?: string }) {
+/** Content area: the full width of the window, with the same padding as the form header. */
+export function Page({ children, className }: { children: React.ReactNode; wide?: boolean; className?: string }) {
+  return <div className={cn("flex w-full min-w-0 flex-1 flex-col gap-6 p-4 md:px-6", className)}>{children}</div>
+}
+
+/**
+ * One block of a settings-style page: title and description on the left, the content on the right,
+ * separated from the next block by a line instead of a box.
+ */
+export function Section({
+  title,
+  description,
+  actions,
+  tone,
+  children,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  actions?: React.ReactNode
+  tone?: "danger"
+  children?: React.ReactNode
+}) {
   return (
-    <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 md:p-6">
-      <div className={cn("flex min-w-0 flex-col gap-6", !wide && "max-w-4xl", className)}>{children}</div>
-    </div>
+    <section className="grid gap-x-12 gap-y-4 border-b py-8 first:pt-2 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-1.5">
+        <h2 className={cn("text-base font-semibold", tone === "danger" && "text-destructive")}>{title}</h2>
+        {description && <div className="text-sm leading-relaxed text-muted-foreground">{description}</div>}
+        {actions && <div className="flex flex-wrap gap-2 pt-2">{actions}</div>}
+      </div>
+      <div className="grid min-w-0 content-start gap-5">{children}</div>
+    </section>
   )
 }

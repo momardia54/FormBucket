@@ -259,6 +259,14 @@ test("export, bulk delete and the old addresses", async () => {
   }
 })
 
+test("analytics loads for every kind of period", async () => {
+  for (const q of ["range=7", "range=90", "range=365", "range=all", "from=2026-01-01&to=2026-03-31", "from=bad&to=worse"]) {
+    assert.equal((await page(`/forms/e2e/analytics?${q}`)).status, 200, q)
+    assert.equal((await page(`/forms/e2e/analytics/countries?${q}`)).status, 200, q)
+    assert.equal((await page(`/forms/e2e/fields/email?${q}`)).status, 200, q)
+  }
+})
+
 test("deleting a form needs its exact name", async () => {
   assert.equal((await post("/forms/e2e/settings", { intent: "delete", confirm: "wrong" })).status, 400)
   const res = await post("/forms/e2e/settings", { intent: "delete", confirm: "E2E" })

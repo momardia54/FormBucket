@@ -3,12 +3,11 @@ import { Form, Link, useFetcher, useLoaderData } from "react-router"
 import { formatDistanceToNow } from "date-fns"
 import { Loader2, Plus, Search, ShieldBan } from "lucide-react"
 import type { Route } from "./+types/blocked-ips"
-import { Page, PageTitle, TopBar } from "~/components/page-header"
+import { Page, PageTitle, Section, TopBar } from "~/components/page-header"
 import { Field } from "~/components/field"
 import { InlineCode } from "~/components/code-block"
 import { Badge } from "~/components/ui/badge"
 import { Button } from "~/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty"
 import { Input } from "~/components/ui/input"
@@ -101,15 +100,8 @@ export default function BlockedIpsPage() {
           description="Blocked addresses are refused by every form and by view tracking, before anything is read or written. The dashboard and the pull API are never affected. This is the only place FormBucket stores IP addresses."
         />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Block an address</CardTitle>
-            <CardDescription>
-              One address, or a range such as <InlineCode>203.0.113.0/24</InlineCode> or <InlineCode>2001:db8::/48</InlineCode>. Ranges wider than /16 (IPv4) or /32 (IPv6) are refused. Your address is <span className="font-mono text-foreground">{yourAddress}</span>.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <add.Form method="post" className="grid gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,1.2fr)_auto] md:items-start">
+        <Section title="Block an address" description={<>One address, or a range such as <InlineCode>203.0.113.0/24</InlineCode> or <InlineCode>2001:db8::/48</InlineCode>. Ranges wider than /16 (IPv4) or /32 (IPv6) are refused. Your address is <span className="font-mono text-foreground">{yourAddress}</span>.</>}>
+          <add.Form method="post" className="grid gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,1.2fr)_auto] md:items-start">
               <input type="hidden" name="intent" value="add" />
               <Field id="address" label="Address or range" error={errors.address}>
                 <Input id="address" name="address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="203.0.113.7" className="font-mono" required autoComplete="off" />
@@ -130,8 +122,7 @@ export default function BlockedIpsPage() {
                 {adding ? <Loader2 className="animate-spin" /> : <Plus />} Block
               </Button>
             </add.Form>
-          </CardContent>
-        </Card>
+        </Section>
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

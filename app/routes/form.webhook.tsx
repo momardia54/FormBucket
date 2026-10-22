@@ -3,13 +3,12 @@ import { Link, useFetcher, useLoaderData, useSearchParams } from "react-router"
 import { formatDistanceToNow } from "date-fns"
 import { Eye, EyeOff, Loader2, RefreshCw, RotateCw, Send } from "lucide-react"
 import type { Route } from "./+types/form.webhook"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
 import { SaveBar } from "~/components/save-bar"
 import { CodeBlock, CopyButton, InlineCode } from "~/components/code-block"
 import { Badge } from "~/components/ui/badge"
 import { Button } from "~/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog"
 import { Input } from "~/components/ui/input"
 import { Switch } from "~/components/ui/switch"
@@ -143,19 +142,12 @@ export default function WebhookPage() {
   )
 
   return (
-    <Page>
-      <save.Form method="post" id="webhook" className="grid gap-6">
+    <Page className="gap-0">
+      <save.Form method="post" id="webhook" className="grid">
         <input type="hidden" name="intent" value="save" />
         <input type="hidden" name="enabled" value={String(draft.enabled)} />
-        <Card>
-          <CardHeader>
-            <CardTitle>Send submissions to a URL</CardTitle>
-            <CardDescription>
-              Each accepted submission is POSTed as JSON, for example to n8n, Zapier, Make or your own server. Failed deliveries are retried {maxAttempts - 1} more times over about 9 hours.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            <SwitchRow title="Send webhooks" description="Switch off to pause deliveries without losing the settings.">
+        <Section title="Send submissions to a URL" description={<>Each accepted submission is POSTed as JSON, for example to n8n, Zapier, Make or your own server. Failed deliveries are retried {maxAttempts - 1} more times over about 9 hours.</>}>
+          <SwitchRow title="Send webhooks" description="Switch off to pause deliveries without losing the settings.">
               <Switch checked={draft.enabled} onCheckedChange={(v) => set("enabled", v)} aria-label="Send webhooks" />
             </SwitchRow>
             <Field id="url" label="URL" error={errors.url}>
@@ -169,19 +161,11 @@ export default function WebhookPage() {
                 {testing ? <Loader2 className="animate-spin" /> : <Send />} Send a test event
               </Button>
             </div>
-          </CardContent>
-        </Card>
+        </Section>
       </save.Form>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Signing secret</CardTitle>
-          <CardDescription>
-            Every request carries <InlineCode>X-FormBucket-Signature</InlineCode>: <InlineCode>sha256=</InlineCode> plus the HMAC-SHA256 of <InlineCode>timestamp.body</InlineCode>. Check it to know the request came from here.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          {secret ? (
+      <Section title="Signing secret" description={<>Every request carries <InlineCode>X-FormBucket-Signature</InlineCode>: <InlineCode>sha256=</InlineCode> plus the HMAC-SHA256 of <InlineCode>timestamp.body</InlineCode>. Check it to know the request came from here.</>}>
+        {secret ? (
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md border bg-muted/50 py-1 pr-1 pl-3">
                 <code className="min-w-0 flex-1 truncate font-mono text-xs">{reveal ? secret : "whsec_" + "•".repeat(24)}</code>
@@ -209,16 +193,9 @@ export default function WebhookPage() {
               <CodeBlock code={VERIFY_PYTHON} language="python" />
             </TabsContent>
           </Tabs>
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Deliveries</CardTitle>
-          <CardDescription>The latest 50. Kept for 60 days.</CardDescription>
-          {total > 0 && (
-            <CardAction className="flex rounded-md border p-0.5">
-              {[null, ...STATUSES].map((s) => (
+      <Section title="Deliveries" description="The latest 50. Kept for 60 days." actions={<>{[null, ...STATUSES].map((s) => (
                 <Link
                   key={s ?? "all"}
                   to={filterLink(s)}
@@ -227,12 +204,8 @@ export default function WebhookPage() {
                 >
                   {s ? `${DELIVERY_STATUS_LABELS[s]} ${deliveries.counts[s]}` : `All ${total}`}
                 </Link>
-              ))}
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent>
-          {deliveries.rows.length === 0 ? (
+              ))}</>}>
+        {deliveries.rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">{filter ? "No deliveries with this status." : "Nothing sent yet. Send a test event to check your receiver."}</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border">
@@ -275,20 +248,11 @@ export default function WebhookPage() {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Payload</CardTitle>
-          <CardDescription>
-            Headers: <InlineCode>X-FormBucket-Event</InlineCode>, <InlineCode>X-FormBucket-Delivery</InlineCode> (unique per delivery, use it to ignore duplicates), <InlineCode>X-FormBucket-Timestamp</InlineCode> and the signature. Answer with any 2xx within 10 seconds. Redirects are not followed.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CodeBlock code={payload} language="json" />
-        </CardContent>
-      </Card>
+      <Section title="Payload" description={<>Headers: <InlineCode>X-FormBucket-Event</InlineCode>, <InlineCode>X-FormBucket-Delivery</InlineCode> (unique per delivery, use it to ignore duplicates), <InlineCode>X-FormBucket-Timestamp</InlineCode> and the signature. Answer with any 2xx within 10 seconds. Redirects are not followed.</>}>
+        <CodeBlock code={payload} language="json" />
+      </Section>
 
       <Dialog open={regenOpen} onOpenChange={(next) => !regenerating && setRegenOpen(next)}>
         <DialogContent className="sm:max-w-md">

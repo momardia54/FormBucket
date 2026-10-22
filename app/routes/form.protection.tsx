@@ -1,10 +1,9 @@
 import { Link, useFetcher, useLoaderData } from "react-router"
 import type { Route } from "./+types/form.protection"
-import { Page } from "~/components/page-header"
+import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
 import { SaveBar } from "~/components/save-bar"
 import { InlineCode } from "~/components/code-block"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card"
 import { Input } from "~/components/ui/input"
 import { NativeSelect } from "~/components/ui/native-select"
 import { Switch } from "~/components/ui/switch"
@@ -66,9 +65,9 @@ function BlockRule({
   const off = after === "0" || after === ""
   const choices = [...new Set<number>([...BLOCK_DURATION_CHOICES, Number(hours)])]
   return (
-    <div className="grid gap-3 rounded-lg border p-4">
+    <div className="grid max-w-2xl gap-3">
       <p className="text-sm font-medium">{title}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
         <Field id={`${prefix}_block_after`} label="Block after" hint={off ? "0 = never block" : "attempts within one hour"} error={errors[`${prefix}_block_after`]}>
           <Input id={`${prefix}_block_after`} name={`${prefix}_block_after`} type="number" min={0} max={1000} value={after} onChange={(e) => onAfter(e.target.value)} />
         </Field>
@@ -94,17 +93,12 @@ export default function ProtectionPage() {
   const { busy, errors } = useActionFeedback(save)
 
   return (
-    <Page>
-      <save.Form method="post" id="protection" className="grid gap-6" autoComplete="off">
+    <Page className="gap-0">
+      <save.Form method="post" id="protection" className="grid" autoComplete="off">
         <input type="hidden" name="turnstile_enabled" value={String(draft.turnstile_enabled)} />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Allowed websites</CardTitle>
-            <CardDescription>Which sites may post to this form and report views. Browsers enforce this; scripts can fake it, so treat it as a filter, not a lock.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Field
+        <Section title="Allowed websites" description="Which sites may post to this form and report views. Browsers enforce this; scripts can fake it, so treat it as a filter, not a lock.">
+          <Field
               id="allowed_origins"
               label="Allowed origins"
               hint={
@@ -124,16 +118,11 @@ export default function ProtectionPage() {
                 placeholder={"https://example.com\n*.example.com"}
               />
             </Field>
-          </CardContent>
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Spam and rate limits</CardTitle>
-            <CardDescription>Cheap checks that run on every submission.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5 sm:grid-cols-2">
-            <Field
+        <Section title="Spam and rate limits" description="Cheap checks that run on every submission.">
+          <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
+<Field
               id="honeypot_field"
               label="Honeypot field"
               className="sm:col-span-2"
@@ -153,22 +142,15 @@ export default function ProtectionPage() {
             >
               <Input id="global_limit_per_min" name="global_limit_per_min" type="number" min={0} value={draft.global_limit_per_min} onChange={(e) => set("global_limit_per_min", e.target.value)} />
             </Field>
-          </CardContent>
-        </Card>
+</div>
+        </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Cloudflare Turnstile</CardTitle>
-            <CardDescription>
-              A free, mostly invisible check that a real browser filled the form. Create a widget in the Cloudflare dashboard under Turnstile, then paste both keys here. The{" "}
+        <Section title="Cloudflare Turnstile" description={<>A free, mostly invisible check that a real browser filled the form. Create a widget in the Cloudflare dashboard under Turnstile, then paste both keys here. The{" "}
               <Link to="../connect" className="underline underline-offset-2">
                 Connect
               </Link>{" "}
-              page shows the snippet for your page.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            <div className="grid gap-5 sm:grid-cols-2">
+              page shows the snippet for your page.</>}>
+          <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
               <Field id="turnstile_site_key" label="Site key" hint="Public. It goes in your page." error={errors.turnstile_site_key}>
                 <Input id="turnstile_site_key" name="turnstile_site_key" className="font-mono" value={draft.turnstile_site_key} onChange={(e) => set("turnstile_site_key", e.target.value)} placeholder="0x4AAAAAAA..." />
               </Field>
@@ -191,22 +173,15 @@ export default function ProtectionPage() {
             >
               <Switch checked={draft.turnstile_enabled} onCheckedChange={(v) => set("turnstile_enabled", v)} aria-label="Require Turnstile" />
             </SwitchRow>
-          </CardContent>
-        </Card>
+        </Section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Automatic blocking</CardTitle>
-            <CardDescription>
-              Block addresses that keep tripping the traps. Blocks are listed on{" "}
+        <Section title="Automatic blocking" description={<>Block addresses that keep tripping the traps. Blocks are listed on{" "}
               <Link to="/blocked-ips" className="underline underline-offset-2">
                 Blocked IPs
               </Link>
-              , where you can lift them. IPv6 visitors are blocked by their whole /64 network.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3 lg:grid-cols-2">
-            <BlockRule
+              , where you can lift them. IPv6 visitors are blocked by their whole /64 network.</>}>
+          <div className="grid gap-3 lg:grid-cols-2">
+<BlockRule
               prefix="honeypot"
               title="Honeypot filled"
               after={draft.honeypot_block_after}
@@ -224,8 +199,8 @@ export default function ProtectionPage() {
               onHours={(v) => set("turnstile_block_hours", v)}
               errors={errors}
             />
-          </CardContent>
-        </Card>
+</div>
+        </Section>
 
         <SaveBar form="protection" dirty={dirty} busy={busy} onDiscard={reset} />
       </save.Form>

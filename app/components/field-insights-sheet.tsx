@@ -13,12 +13,12 @@ import type { FieldInsights } from "~/server/analytics.server"
 export function FieldInsightsSheet({
   formId,
   field,
-  range = 30,
+  period = { query: "range=30", label: "Last 30 days" },
   onClose,
 }: {
   formId: string
   field: string | null
-  range?: number
+  period?: { query: string; label: string }
   onClose: () => void
 }) {
   const fetcher = useFetcher<{ insights: FieldInsights }>()
@@ -27,9 +27,9 @@ export function FieldInsightsSheet({
   useEffect(() => setShowAll(false), [field])
 
   useEffect(() => {
-    if (field) fetcher.load(`/forms/${formId}/fields/${encodeURIComponent(field)}?range=${range}`)
+    if (field) fetcher.load(`/forms/${formId}/fields/${encodeURIComponent(field)}?${period.query}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field, formId, range])
+  }, [field, formId, period.query])
 
   const data = fetcher.data?.insights
   const ready = data && data.name === field
@@ -42,7 +42,7 @@ export function FieldInsightsSheet({
         <SheetHeader>
           <SheetTitle>{field ? fieldTitle(field) : ""}</SheetTitle>
           <SheetDescription>
-            <span className="font-mono">{field}</span> · Last {range} days
+            <span className="font-mono">{field}</span> · {period.label}
             {ready && data.def ? ` · ${FIELD_TYPE_LABELS[data.def.type]}${data.def.required ? " · required" : ""}` : ""}
           </SheetDescription>
         </SheetHeader>

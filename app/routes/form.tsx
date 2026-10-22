@@ -51,7 +51,7 @@ export default function FormLayout() {
     <>
       <TopBar crumbs={[{ label: "Forms", to: "/forms" }, { label: form.name, to: `/forms/${form.id}/submissions` }, { label: tab.label }]} />
       <div className="border-b">
-        <div className="mx-auto w-full max-w-7xl px-4 pt-5 md:px-6">
+        <div className="w-full px-4 pt-5 md:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="truncate text-xl font-semibold tracking-tight">{form.name}</h1>
             {form.enabled ? (

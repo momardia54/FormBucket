@@ -18,7 +18,7 @@ export function Field({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("grid content-start gap-2", className)}>
+    <div className={cn("grid max-w-2xl content-start gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
       {children}
       {error ? (
@@ -35,7 +35,7 @@ export function Field({
 /** A switch row: title and explanation on the left, the control on the right. */
 export function SwitchRow({ title, description, children }: { title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <label className="flex items-start justify-between gap-6 rounded-lg border p-4">
+    <label className="flex max-w-2xl items-start justify-between gap-6">
       <span className="grid gap-1">
         <span className="text-sm font-medium">{title}</span>
         {description && <span className="text-xs leading-relaxed text-muted-foreground">{description}</span>}
