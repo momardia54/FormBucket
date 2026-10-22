@@ -5,9 +5,9 @@ sidebar:
   order: 1
 ---
 
-![Integration](/screenshots/integration.jpg)
+![Connect](/screenshots/connect.jpg)
 
-Every form has an endpoint: `https://<your-worker>/f/<form-id>`. The form id is the slug shown in the sidebar (created from the form name, never changes).
+Every form has an endpoint: `https://<your-worker>/f/<form-id>`. The form id is created from the form name and never changes; it is shown under the form's name in the dashboard. The **Connect** tab generates the examples below for your fields and can send a test submission.
 `POST /api/forms/<form-id>/submissions` is accepted as an alias.
 
 ## HTML form
@@ -25,7 +25,7 @@ Every form has an endpoint: `https://<your-worker>/f/<form-id>`. The form id is 
 </form>
 ```
 
-After a successful post the visitor is redirected (`303`) to the form's *Redirect URL*, or sees a small built-in thank-you page when none is set.
+After a successful post the visitor is redirected (`303`) to the form's *Redirect to* address (Settings), or sees a small thank-you page with a link back to the page they came from.
 
 ## JavaScript
 
@@ -52,7 +52,7 @@ curl -X POST https://your-worker.workers.dev/f/contact \
 
 - **Content types:** `application/json`, `application/x-www-form-urlencoded`, `multipart/form-data`. Anything else is parsed as JSON if it can be.
 - **Size:** 1 MB maximum, enforced while the body is being read, whatever the client sends (`Content-Length`, chunked or none). Larger bodies get `413`.
-- **Repeated keys** (checkbox groups) arrive as arrays. They are accepted by `Choice` fields with *Allow selecting several*, and rejected by single-value fields.
+- **Repeated keys** (checkbox groups) arrive as arrays. They are accepted by `Choice` fields with *Allow several choices*, and rejected by single-value fields.
 - **Reserved keys:** keys starting with `_` (for example `_gotcha`) are control values. They are read and then dropped, never stored.
 - **Files:** uploads are not supported. A non-empty file input is reported as a `file_not_supported` error.
 - **CORS:** answered by the Worker. With no allowed origins configured it replies `Access-Control-Allow-Origin: *`; with an allowlist it echoes the matching origin.
@@ -66,8 +66,8 @@ JSON is returned when the request is JSON, sends `Accept: application/json` (wit
 | `200` | Accepted (also returned for honeypot hits, on purpose) | `{ "ok": true, "id": "sub_…" }` |
 | `303` | Accepted, HTML post with a redirect URL | none |
 | `400` | Unreadable body, not a JSON object | `{ "ok": false, "error": "…" }` |
-| `403` | Form disabled, or origin not allowed | `{ "ok": false, "error": "…" }` |
-| `404` | Unknown form | `{ "ok": false, "error": "Form not found" }` |
+| `403` | Form switched off, origin not allowed, address blocked, or Turnstile failed | `{ "ok": false, "error": "…" }` |
+| `404` | Unknown form | `{ "ok": false, "error": "This form does not exist." }` |
 | `413` | Body over 1 MB | `{ "ok": false, "error": "Payload too large" }` |
-| `422` | Schema enforced and the payload does not match | `{ "ok": false, "errors": [{ "field", "code", "message" }] }` |
-| `429` | Rate limit hit (`Retry-After: 60`) | `{ "ok": false, "error": "…" }` |
+| `422` | Schema enforced and the payload does not match | `{ "ok": false, "error": "…", "errors": [{ "field", "code", "message" }] }` |
+| `429` | Per-visitor limit (`Retry-After: 60`) or whole-form limit (`Retry-After: 30`) | `{ "ok": false, "error": "…" }` |

@@ -1,25 +1,36 @@
-import { type RouteConfig, index, route } from "@react-router/dev/routes"
+import { type RouteConfig, index, layout, route } from "@react-router/dev/routes"
 
 export default [
   index("routes/home.tsx"),
   route("login", "routes/login.tsx"),
   route("logout", "routes/logout.tsx"),
-  route("setup", "routes/setup.tsx"),
-  route("forms", "routes/forms.tsx", [
-    route("keys", "routes/forms.keys.tsx"),
-    route("blocked-ips", "routes/forms.blocked-ips.tsx"),
-    route(":formId", "routes/forms.$formId.tsx", [
-      route("submissions", "routes/forms.$formId.submissions.tsx"),
-      route("submissions/:submissionId", "routes/forms.$formId.submissions.$submissionId.tsx"),
-      route("export", "routes/forms.$formId.export.tsx"),
-      route("analytics", "routes/forms.$formId.analytics.tsx"),
-      route("analytics/:kind", "routes/forms.$formId.analytics.$kind.tsx"),
-      route("fields", "routes/forms.$formId.fields.tsx"),
-      route("fields/:field", "routes/forms.$formId.fields.$field.tsx"),
-      route("integration", "routes/forms.$formId.integration.tsx"),
-      route("webhook", "routes/forms.$formId.webhook.tsx"),
-      route("api", "routes/forms.$formId.api.tsx"),
-      route("settings", "routes/forms.$formId.settings.tsx"),
+
+  layout("routes/dashboard.tsx", [
+    route("forms", "routes/forms.tsx"),
+    route("keys", "routes/keys.tsx"),
+    route("blocked-ips", "routes/blocked-ips.tsx"),
+
+    route("forms/:formId", "routes/form.tsx", [
+      route("submissions", "routes/form.submissions.tsx"),
+      route("analytics", "routes/form.analytics.tsx"),
+      route("fields", "routes/form.fields.tsx"),
+      route("connect", "routes/form.connect.tsx"),
+      route("webhook", "routes/form.webhook.tsx"),
+      route("api", "routes/form.api.tsx"),
+      route("protection", "routes/form.protection.tsx"),
+      route("settings", "routes/form.settings.tsx"),
     ]),
   ]),
+
+  // Resource routes (data only, no page): loaded by sheets and downloads.
+  route("forms/:formId/submissions/:submissionId", "routes/form.submission.tsx"),
+  route("forms/:formId/export", "routes/form.export.tsx"),
+  route("forms/:formId/analytics/:kind", "routes/form.analytics-breakdown.tsx"),
+  route("forms/:formId/fields/:field", "routes/form.field-insights.tsx"),
+
+  // Addresses used before 0.4.0.
+  route("setup", "routes/legacy.tsx", { id: "legacy-setup" }),
+  route("forms/keys", "routes/legacy.tsx", { id: "legacy-keys" }),
+  route("forms/blocked-ips", "routes/legacy.tsx", { id: "legacy-blocked-ips" }),
+  route("forms/:formId/integration", "routes/legacy.tsx", { id: "legacy-integration" }),
 ] satisfies RouteConfig

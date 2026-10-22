@@ -15,7 +15,14 @@ For apps that need to *read* submissions: n8n, cron jobs, scripts, reporting.
 
 ## Authentication
 
-Create a key under **API keys**. Keys can read submissions and manage the position of their consumers (acknowledge, reset, delete); they can **not** change or delete submissions, forms or settings. Keys look like `fbk_…`, are shown once and stored hashed. A key is scoped to all forms or to a single form.
+Create a key under **API keys**. Keys look like `fbk_…`, are shown once and stored hashed. A key is limited to all forms or to one form, and has one of two permissions:
+
+| Permission | Can |
+|---|---|
+| **Read and consume** (`consume`) | Everything below: read forms and submissions, and pull, acknowledge, reset and delete consumers. Keys created before 0.4.0 have this permission. |
+| **Read only** (`read`) | List forms and submissions, read one submission, list consumers. Pull, ack, reset and delete answer `403 insufficient_permission`. |
+
+No key can change or delete submissions, forms or settings.
 
 ```
 Authorization: Bearer fbk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -44,7 +51,8 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 - `?wait=25` **long polls**: the request is held open up to 25 seconds and answers as soon as something arrives.
 - Cursors only move forward on `ack`. Use `reset` to move them back or jump ahead (see [Moving a cursor](#moving-a-cursor)).
 - Cursors are monotonic across deletes, so nothing is skipped or repeated when submissions are removed.
-- The dashboard's **API** tab shows every consumer, its unread count and last pull, with *Replay all*, *Skip to latest* and delete.
+- A page holds at most `limit` entries (1-500, default 100) and stops growing past about 5 MB of submission data, so a page of large submissions can be shorter; `has_more` is then `true`. A page always holds at least one entry.
+- The dashboard's **Pull API** tab shows every consumer, its unread count and last pull, with *Replay all*, *Mark all as read* and *Delete*.
 
 Response:
 
@@ -85,9 +93,21 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 | `{ "cursor": "1234" }` | Exactly this position. Must not be higher than the latest entry (`400 invalid_cursor` otherwise), because a cursor beyond the newest entry would silently skip everything that arrives before the counter reaches it. |
 | `{ "back": 50 }` | **Replay the last 50 entries of this form.** The cursor is placed just before the 50th newest entry. Asking for more than exist replays everything. |
 
-`cursor` and `back` cannot be combined (`400 invalid_reset`). The reply is `{ "ok": true, "name": "…", "acked_cursor": "…", "latest_cursor": "…" }`. `ack` still only moves forward. The dashboard's **API** tab offers the same actions as buttons (*Replay all*, *Skip to latest*).
+`cursor` and `back` cannot be combined (`400 invalid_reset`). The reply is `{ "ok": true, "name": "…", "acked_cursor": "…", "latest_cursor": "…" }`. `ack` still only moves forward. The dashboard's **Pull API** tab offers the same actions (*Replay all*, *Mark all as read*).
 
 `back` counts entries of the one form, not numbers: cursor values are shared by all forms and have gaps, so `latest - 50` would be wrong. Resetting a consumer while its app is mid-run can make that app see some entries twice or miss some, so pause the app first.
+
+## Several workers on one consumer
+
+If two processes share a consumer name, one can acknowledge or reset over the other. Send `expect` with the cursor you read: the change only happens when the stored cursor still equals it, otherwise the answer is `409 cursor_conflict` and nothing moves.
+
+```bash
+curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"cursor":"57","expect":"42"}' \
+  "https://your-worker.workers.dev/api/v1/forms/contact/consumers/n8n-crm/ack"
+```
+
+`expect` works on `ack` (body or query) and `reset` (body). Without it, behaviour is unchanged.
 
 ## Node.js loop
 

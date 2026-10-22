@@ -2,6 +2,46 @@
 
 All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](website/src/content/docs/getting-started/quickstart.md).
 
+## 0.4.0
+
+A rebuild of the dashboard and of the code behind it. The public endpoint, the pull API and the webhook keep their formats, and existing data is kept.
+
+### Added
+- **Forms overview** at `/forms`: every form with its total, the last 7 days compared with the 7 before, and when the last submission arrived. New forms open on their *Connect* tab. See [The dashboard](website/src/content/docs/guides/dashboard.md).
+- **Test sender** on the *Connect* tab: posts a real submission from the dashboard and shows the status and the answer.
+- **Data retention** per form (*Settings*): delete submissions after 30, 90, 180 or 365 days, run once an hour. The default stays *Keep forever*. See [Data retention](website/src/content/docs/guides/dashboard.md#data-retention).
+- **API key permissions.** *Read and consume* keys (as before) or *Read only* keys, which can list forms, submissions and consumers but get `403 insufficient_permission` on pull, ack, reset and delete. See [Pull API](website/src/content/docs/guides/pull-api.md#authentication).
+- **Compare-and-set for cursors.** `ack` and `reset` accept `expect`; when the stored cursor differs the answer is `409 cursor_conflict` and nothing moves. See [Several workers on one consumer](website/src/content/docs/guides/pull-api.md#several-workers-on-one-consumer).
+- `GET …/consumers` returns each consumer's `pending` count.
+- **Bulk delete** of up to 100 submissions, and previous/next buttons in the submission panel, whose address (`?s=<id>`) can be shared.
+- **Install details** in *Settings*: FormBucket version, database schema version and an install id.
+- **End-to-end tests** (`npm run test:e2e`) that build the Worker, run it locally and check login, submit, validation, honeypot and automatic blocking, manual blocks, signed webhook delivery, the pull API with permissions and compare-and-set, export, bulk delete and form deletion.
+- **GitHub Actions** (typecheck, unit tests, end-to-end tests, `npm audit`, docs build), **Dependabot**, `SECURITY.md`, `CONTRIBUTING.md` and issue templates.
+
+### Changed
+- **New dashboard layout.** The sidebar lists your forms and the workspace pages; each form has a header with its status and endpoint, and tabs: *Submissions, Analytics, Fields, Connect, Webhook, Pull API, Protection, Settings*. *Integration* is now *Connect*. Spam and limit settings moved from *Settings* to the new *Protection* tab.
+- **Submissions are paged and searched on the server**, 50 per page, instead of the latest 1,000 loaded into the browser. Search also finds a submission by its id.
+- **Settings pages** show a *Save changes* / *Discard* bar while something is unsaved, errors next to the field concerned, and a short confirmation after each save. Replacing the webhook secret and resetting a consumer now ask for confirmation.
+- **Wording** across the dashboard and the docs: one name per thing (for example *Submitted*, *Rejected*, *Spam and blocked*; *Send again* instead of *Resend*; country names instead of codes; field names shown as titles).
+- **Analytics**: a stacked daily chart of every attempt by outcome, or of views, with colours checked for colour-blind separation in both themes; five headline numbers instead of four.
+- **Pull API pages stop growing past about 5 MB** of submission data (always at least one entry) and report `has_more: true`.
+- Dashboard pages look up the session and the form at the same time instead of one after the other.
+- The thank-you and error pages of plain HTML posts link back to the page the visitor came from.
+- Old dashboard addresses redirect: `/forms/keys` to `/keys`, `/forms/blocked-ips` to `/blocked-ips`, `/forms/<id>/integration` to `/forms/<id>/connect`.
+- Code: one module per area in `app/server/` holds all SQL (routes have none), the public endpoints live in `app/server/public/`, settings validation is pure and unit-tested in `app/lib/`, and the import alias is `~/` only. `@tanstack/react-table` was removed; `sonner` was added for the confirmations.
+
+### Fixed
+- Renaming a form or switching it on or off did not update the sidebar until a full reload.
+- Analytics notices broke into one word per line.
+- The client IP fallback (local tools only) used the whole `X-Forwarded-For` list instead of its first entry.
+- Random ids and keys had a slight bias towards some characters.
+- A `3xx` answer from a webhook receiver now says that redirects are not followed.
+
+### Upgrading from 0.3
+- Deploy as usual. Migration `0005_retention_permissions_meta.sql` is applied automatically on the first request: it adds `retention_days` (0, keep forever), the key `permission` (existing keys become *consume*, so nothing changes for them) and the `app_meta` table.
+- If the Worker is bound to a database that holds another app's tables and none of FormBucket's, it now refuses to start with *This is not FormBucket's database* instead of adding its tables.
+- Bookmarks to the old dashboard addresses keep working through redirects.
+
 ## 0.3.1
 
 Documentation and branding only. The app itself behaves exactly like 0.3.0.

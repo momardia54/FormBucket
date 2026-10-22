@@ -1,40 +1,39 @@
 import { useState } from "react"
 import { Check, Copy } from "lucide-react"
 import { Highlight, themes } from "prism-react-renderer"
-import { Button } from "#/components/ui/button"
+import { Button } from "~/components/ui/button"
+import { cn } from "~/lib/utils"
 
-export function CopyButton({ text, className }: { text: string; className?: string }) {
+export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <Button
       type="button"
       variant="ghost"
-      size="sm"
-      className={className ?? "h-7 px-2 text-xs"}
-      aria-label="Copy"
+      size="icon-sm"
+      className={cn("size-7 shrink-0 text-muted-foreground hover:text-foreground", className)}
+      aria-label={copied ? "Copied" : label}
+      title={copied ? "Copied" : label}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
           setCopied(true)
-          setTimeout(() => setCopied(false), 1800)
+          setTimeout(() => setCopied(false), 1600)
         } catch {}
       }}
     >
-      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
     </Button>
   )
 }
 
-export function CodeBlock({ code, language = "markup" }: { code: string; language?: string }) {
+export function CodeBlock({ code, language = "markup", className }: { code: string; language?: string; className?: string }) {
   return (
-    <div className="relative min-w-0">
-      <CopyButton text={code} className="absolute top-2 right-2 z-10 h-7 px-2 text-xs text-white/70 hover:bg-white/10 hover:text-white" />
+    <div className={cn("relative min-w-0 overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950", className)}>
+      <CopyButton text={code} label="Copy code" className="absolute top-2 right-2 z-10 text-neutral-400 hover:bg-white/10 hover:text-white" />
       <Highlight theme={themes.vsDark} code={code} language={language}>
-        {({ className, style, tokens, getLineProps, getTokenProps }) => (
-          <pre
-            className={className}
-            style={{ ...style, margin: 0, borderRadius: "0.375rem", fontSize: "0.75rem", padding: "0.75rem 3rem 0.75rem 0.75rem", overflowX: "auto" }}
-          >
+        {({ tokens, getLineProps, getTokenProps }) => (
+          <pre className="overflow-x-auto py-3 pr-12 pl-4 font-mono text-xs leading-relaxed" style={{ background: "transparent", margin: 0 }}>
             {tokens.map((line, i) => (
               <div key={i} {...getLineProps({ line })}>
                 {line.map((token, key) => (
@@ -50,14 +49,14 @@ export function CodeBlock({ code, language = "markup" }: { code: string; languag
 }
 
 export function InlineCode({ children }: { children: React.ReactNode }) {
-  return <code className="rounded bg-muted px-1 py-0.5 text-xs">{children}</code>
+  return <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.8em]">{children}</code>
 }
 
-export function CopyField({ value }: { value: string }) {
+export function CopyField({ value, label }: { value: string; label?: string }) {
   return (
-    <div className="flex items-stretch gap-2">
-      <code className="flex-1 rounded-md bg-muted px-3 py-2 font-mono text-xs break-all">{value}</code>
-      <CopyButton text={value} className="h-auto shrink-0 border px-3" />
+    <div className="flex min-w-0 items-center gap-1 rounded-md border bg-muted/50 py-1 pr-1 pl-3">
+      <code className="min-w-0 flex-1 truncate font-mono text-xs">{value}</code>
+      <CopyButton text={value} label={label} />
     </div>
   )
 }

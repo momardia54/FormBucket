@@ -5,24 +5,43 @@ sidebar:
   order: 7
 ---
 
+![Forms overview](/screenshots/forms.jpg)
+
+The sidebar lists your forms, **All forms** (the overview) and the two workspace pages. A form has a header with its name, status and endpoint, and one tab per page.
+
+## Workspace
+
+| Page | Address | What it does |
+|---|---|---|
+| **All forms** | `/forms` | Every form with its total, its last 7 days compared with the 7 before, and when the last submission arrived. **New form** creates one and opens its *Connect* tab. |
+| **API keys** | `/keys` | Create, list and revoke keys for the [pull API](/guides/pull-api/). Each key is limited to all forms or one, and is *Read and consume* or *Read only*. |
+| **Blocked IPs** | `/blocked-ips` | Block or unblock addresses and ranges, search active blocks. See [Blocked IPs](/guides/spam-protection/#blocked-ips). |
+
+## Form tabs
+
 ![Submissions](/screenshots/submissions.jpg)
 
-![Submission Detail](/screenshots/submission-detail.jpg)
+![Submission detail](/screenshots/submission-detail.jpg)
 
-Every form has these pages in the sidebar, and there are two workspace-level pages.
-
-| Page | What it does |
+| Tab | What it does |
 |---|---|
-| **Submissions** | Total, week and month with trends, a 30-day chart, a searchable and sortable table (latest 1,000 rows, columns follow your schema order), and **CSV / JSON export** of everything (up to 100,000 rows). CSV starts with a BOM for Excel, and cells beginning with `= + - @` are prefixed with `'` so spreadsheets do not execute them. Click a row for the **submission panel**: every value with a copy button, cursor, country, device, sending site, webhook deliveries with *Resend*, and delete. |
-| **Analytics** | Views, conversion, funnel, activity chart, rejections, countries, sites, devices and per-field insights for 7, 30 or 90 days. Cards show the top few and offer **View all** (a searchable list loaded 50 at a time) when there is more. Warnings appear when views were dropped by a flood or when *Allowed origins* is not set. See [Analytics](/guides/analytics/). |
-| **Fields** | Schema builder, the **Enforce this schema** switch, the *Try it* tester, and *Add fields found in submissions* (simple pattern matching on your latest 50 entries, not AI). |
-| **Integration** | The endpoint, HTML / JavaScript / cURL samples generated from your schema (including the Turnstile widget when it is on), and the tracking snippet. |
-| **Webhook** | URL, custom headers, signing secret, *Send test event*, and the delivery log with *Resend*. See [Webhooks](/guides/webhooks/). |
-| **API** | How to read submissions from your apps, every endpoint, and the list of consumers with *Replay all*, *Skip to latest* and delete. See [Pull API](/guides/pull-api/). |
-| **Settings** | Name, on/off switch, allowed origins, honeypot, rate limits, [Turnstile](/guides/spam-protection/#cloudflare-turnstile-optional-per-form), [automatic blocking](/guides/spam-protection/#automatic-blocking), redirect URL, delete. |
-| **API keys** (workspace) | Create, list and revoke keys. |
-| **Blocked IPs** (workspace) | Block or unblock addresses and ranges. See [Blocked IPs](/guides/spam-protection/#blocked-ips). |
+| **Submissions** | Counts for all time, the last 7 and the last 30 days. A table of 50 rows per page, newest first, searched on the server (any text in the data, or a submission id). Columns follow the schema order, then other keys found on the page (up to 8; the rest are in the detail panel). Select rows to **delete** up to 100 at a time. **Export** downloads CSV or JSON of everything (up to 100,000 rows). Click a row for the **detail panel**: every value with copy and field-insight buttons, country, device, sending site, id, cursor, webhook deliveries with *Send again*, and delete. The panel's address (`?s=<id>`) can be shared, and the arrows step to the newer or older submission. |
+| **Analytics** | Submitted, views, conversion, rejected, spam and blocked for 7, 30 or 90 days. A daily chart of every attempt by outcome (or of views), the funnel, why submissions failed, countries, websites, devices and how often each field is filled. Cards show the top entries and offer **View all**. See [Analytics](/guides/analytics/). |
+| **Fields** | Describe fields, switch on **Reject submissions that don't match**, choose what happens to unlisted fields, and try a JSON body against the unsaved fields. *Add … found in submissions* proposes the field names of your latest 50 entries. See [Schema and validation](/guides/schema/). |
+| **Connect** | The endpoint, HTML / JavaScript / cURL examples generated from your fields (with the honeypot and the Turnstile widget when they are on), a **test sender** that posts a real submission from the dashboard and shows the answer, the tracking snippet, and the list of status codes. |
+| **Webhook** | On/off, URL, extra headers, *Send a test event*, the signing secret (show, copy, replace) with verification code, the delivery log filtered by status with *Send again*, and the payload format. See [Webhooks](/guides/webhooks/). |
+| **Pull API** | The base URL, examples, every consumer with its unread count (*Replay all*, *Mark all as read*, *Delete*), and every endpoint. See [Pull API](/guides/pull-api/). |
+| **Protection** | Allowed websites, honeypot, per-visitor and whole-form limits, [Turnstile](/guides/spam-protection/#cloudflare-turnstile-optional-per-form) keys and switch, and [automatic blocking](/guides/spam-protection/#automatic-blocking). |
+| **Settings** | Name, description, *Accept submissions*, the redirect after a plain HTML post, [data retention](#data-retention), install details (version, database schema, install id), and deleting the form. |
 
-Light, dark or system theme (user menu, bottom left).
+Settings pages save together: a bar with **Save changes** and **Discard** appears at the bottom while something is unsaved. Problems are shown next to the field they concern, and a short message confirms each save.
 
-**Loading behaviour.** A thin bar at the top of the window shows while a page or a background request is loading, sidebar links dim while pending, and hovering a sidebar link starts loading its page before you click. How the dashboard keeps database round trips low is described under [Architecture](/more/architecture/).
+Addresses from before 0.4.0 (`/forms/keys`, `/forms/blocked-ips`, `/forms/<id>/integration`) redirect to the new ones.
+
+## Data retention
+
+*Settings → Data retention* deletes a form's submissions older than 30, 90, 180 or 365 days. The default is **Keep forever**. Deletion runs once an hour with the cron trigger, up to 5,000 submissions per form per run, and also removes them from exports and the pull API. Analytics events are kept for 180 days whatever this setting says.
+
+## Theme and loading
+
+Light, dark or system theme: user menu, bottom left. A thin bar at the top shows while a page or a background request loads, and hovering a link starts loading its page before you click. How the dashboard keeps database round trips low is described under [Architecture](/more/architecture/).

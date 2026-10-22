@@ -14,7 +14,7 @@ forward them to a webhook, or let your own apps pull only the entries they haven
 
 ![Analytics](assets/screenshots/analytics.jpg)
 
-> **Status: pre-1.0 (0.3.1).** It works and is documented, but the public API may still change and we haven't tested every way of installing it yet. What is left before 1.0.0 is in the [Roadmap](website/src/content/docs/more/roadmap.md).
+> **Status: pre-1.0 (0.4.0).** It works and is documented, but the public API may still change and we haven't tested every way of installing it yet. What is left before 1.0.0 is in the [Roadmap](website/src/content/docs/more/roadmap.md).
 
 ## Why FormBucket
 
@@ -62,7 +62,8 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 - You can move a cursor back to replay old entries: from the start, from the latest entry, from a specific number, or just the last N.
 - Cursors keep working when submissions are deleted, so nothing is skipped or repeated.
 - The dashboard shows every consumer with its unread count and last pull, and lets you replay, skip ahead or delete it.
-- Keys can read data and manage cursors, but they can't change or delete submissions, forms or settings.
+- Keys are *read and consume* or *read only*, for all forms or one. No key can change or delete submissions, forms or settings.
+- `expect` makes `ack` and `reset` compare-and-set, so two workers sharing a consumer can't overwrite each other.
 
 ![Pull API consumers](assets/screenshots/api-consumers.jpg)
 
@@ -90,7 +91,7 @@ Send each submission to another service as JSON with an HMAC signature. Every de
 
 ### The dashboard
 
-A submissions table with a detail view, CSV and JSON export, light and dark themes, and a copy-paste **Integration** tab for each form. You sign in with a username and password that you set as Worker secrets, so there is no user table to manage.
+An overview of all your forms, then one tab per job for each form: submissions (paged, searchable, with a detail panel, bulk delete and CSV/JSON export), analytics, fields, **Connect** (copy-paste snippets and a test sender), webhook, pull API, protection and settings, including an optional retention period. Light and dark themes. You sign in with a username and password that you set as Worker secrets, so there is no user table to manage.
 
 ![Submissions](assets/screenshots/submissions.jpg)
 
@@ -112,7 +113,7 @@ What FormBucket leaves out on purpose: sending email, file uploads and multiple 
    | `SESSION_SECRET` | secret | recommended |
    | `DB_SUFFIX` | *build* variable | optional (custom database name) |
 
-3. **Create a form and send data:**
+3. **Create a form and send data** (or use *Send test submission* on the form's **Connect** tab):
 
    ```bash
    curl -X POST https://<your-worker>/f/contact \
@@ -141,8 +142,11 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 cp .dev.vars.example .dev.vars   # set ADMIN_USERNAME / ADMIN_PASSWORD
 npm install
 npm run dev                      # local D1 + Vite on :5173
-npm test                         # unit tests
+npm run check                    # typecheck and unit tests
+npm run test:e2e                 # end-to-end tests against a local Worker
 ```
+
+How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md).
 
 Running the docs site, editing pages and deploying it separately from the app: [Documentation site](website/src/content/docs/more/docs-site.md). Docs are part of every change: update the matching page (and the changelog) in the same commit.
 

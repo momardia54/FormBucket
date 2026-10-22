@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { addField, parseBody, readCapped } from "../app/server/body.server.ts"
-import { validateWebhookUrl } from "../app/server/webhook.server.ts"
+import { validateWebhookUrl } from "../app/lib/webhook-config.ts"
 import { dashboardCsp, withDashboardHeaders } from "../app/server/headers.server.ts"
 import { validateSubmission } from "../app/lib/schema.ts"
 

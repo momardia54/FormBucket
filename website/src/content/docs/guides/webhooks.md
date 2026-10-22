@@ -11,7 +11,7 @@ sidebar:
 
 Each form can post every accepted submission to one URL (n8n, Zapier, Make, your own server).
 
-Configure it on the **Webhook** page: enable it, set the URL, add optional custom headers (one `Name: value` per line, for example `Authorization: Bearer …`), then use **Send test event** to check it.
+Configure it on the **Webhook** tab: switch on *Send webhooks*, set the URL, add optional extra headers (one `Name: value` per line, for example `Authorization: Bearer …`), save, then use **Send a test event** to check it. The secret is created on the first save; *Replace* creates a new one after a confirmation, and the old one stops working at once.
 
 ## Request
 
@@ -83,4 +83,4 @@ The delivery row is written before the visitor gets their response, the first at
 | 5 | 2 hours |
 | 6 | 6 hours, then the delivery is marked `failed` |
 
-The **Recent deliveries** table on the Webhook page and the panel of each submission show status, attempts, HTTP status and error. **Resend** resets a delivery and tries again immediately. The webhook URL must be a public `http(s)` address. Localhost, private and link-local ranges, IPv6 loopback and IPv4-mapped addresses, DNS names that resolve to loopback (`localtest.me`, `nip.io`, `sslip.io` and similar) and this FormBucket itself (which would loop) are refused when you save it.
+The **Deliveries** list on the Webhook tab (the latest 50, filterable by *Delivered*, *Retrying* and *Failed*) and the panel of each submission show status, attempts, HTTP status and error. **Send again** resets a delivery and tries it immediately. Test events are logged but cannot be sent again. Redirects are not followed: a `3xx` answer counts as a failure, so use the final URL. The webhook URL must be a public `http(s)` address. Localhost, private and link-local ranges, IPv6 loopback and IPv4-mapped addresses, DNS names that resolve to loopback (`localtest.me`, `nip.io`, `sslip.io` and similar) and this FormBucket itself (which would loop) are refused when you save it.

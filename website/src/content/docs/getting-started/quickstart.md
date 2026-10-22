@@ -21,7 +21,7 @@ Open your Worker's address (`https://<name>.<subdomain>.workers.dev`). The login
 
 ## 3. Create a form
 
-Enter a name such as **Contact**. Its endpoint is `https://<your-worker>/f/contact`. The form id (`contact`) never changes.
+Press **New form** and enter a name such as **Contact**. Its endpoint is `https://<your-worker>/f/contact`. The form id (`contact`) never changes. The form opens on its **Connect** tab, where **Send test submission** checks the endpoint without leaving the dashboard.
 
 ## 4. Send your first submission
 
@@ -33,7 +33,7 @@ curl -X POST https://<your-worker>/f/contact \
   -d '{"name":"Ada","email":"ada@example.com","message":"Hello"}'
 ```
 
-Or add this to a web page (the **Integration** tab generates it for your form):
+Or add this to a web page (the **Connect** tab generates it for your form):
 
 ```html
 <form action="https://<your-worker>/f/contact" method="POST">
@@ -48,7 +48,7 @@ Open **Submissions** in the dashboard and your entry should be there. Click it t
 
 ## 5. Read it from your own app
 
-Create an API key under **API keys**, then pull only what you have not seen:
+Create an API key under **API keys** (*Read and consume*), then pull only what you have not seen:
 
 ```bash
 curl -H "Authorization: Bearer fbk_YOUR_KEY" \

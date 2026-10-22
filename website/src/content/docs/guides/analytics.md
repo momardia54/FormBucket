@@ -15,17 +15,16 @@ Every form has an **Analytics** page with a 7, 30 or 90 day range.
 
 | Metric | Source |
 |---|---|
-| **Submissions** | Accepted entries. |
+| **Submitted** | Accepted entries, and how many different people sent them. |
 | **Views** | Page loads reported by the [tracking snippet](/guides/analytics/#tracking-snippet). |
 | **Started** | First focus on a field of the form, also from the snippet. |
 | **Conversion** | Submissions ÷ views, capped at 100%. |
-| **Accepted** | Accepted ÷ (accepted + rejected). |
-| **Rejected** | Submissions that failed validation, with field and reason. |
-| **Blocked / spam** | Honeypot hits, disallowed origins, rate limiting, disabled form. |
+| **Rejected** | Submissions that failed validation, with field and reason, and their share of all attempts. |
+| **Spam and blocked** | Refused before validation: honeypot hits, disallowed origins, rate limiting, a switched-off form, failed Turnstile checks. |
 
-Also shown: a daily activity chart, the funnel (viewed → started → submitted), the fields that fail most, countries (from Cloudflare), sites (the host of the page the request came from), devices, and a fill-rate table per field.
+Also shown: a daily chart of every attempt stacked by outcome (submitted, rejected, spam and blocked), or of views; the funnel (saw the form → started → submitted); why submissions failed, with the reasons for refusals before validation; countries (from Cloudflare), websites (the host of the page the request came from), devices, and how often each field is filled.
 
-The Countries, Sites, Devices and *What gets rejected* cards show the top 8 (top 10 for rejections). When there is more, a **View all** button opens a searchable list of everything, loaded 50 at a time with *Load more*. Clicking a rejected field there opens its insights.
+The Countries, Websites, Devices and *Why submissions failed* cards show the top 8 (top 10 for rejections). When there is more, a **View all** button opens a searchable list of everything, loaded 50 at a time with *Load more*. Clicking a rejected field there opens its insights.
 
 Click a field anywhere (analytics table, rejection list, submissions table header, submission panel) to open its **insights**: fill rate, distinct values, top values (the 10 most common, with *Show all* for up to 50), min/avg/max for numbers, latest values and rejection reasons.
 

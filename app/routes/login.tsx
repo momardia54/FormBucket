@@ -1,11 +1,11 @@
 import { Form, redirect, useActionData, useLoaderData, useNavigation } from "react-router"
 import { KeyRound, RefreshCw, Terminal } from "lucide-react"
 import type { Route } from "./+types/login"
-import { Button } from "#/components/ui/button"
-import { Input } from "#/components/ui/input"
-import { Label } from "#/components/ui/label"
-import { workerNameFromHost } from "#/lib/worker-name"
-import { CodeBlock, InlineCode } from "#/components/code-block"
+import { Button } from "~/components/ui/button"
+import { Input } from "~/components/ui/input"
+import { Label } from "~/components/ui/label"
+import { workerNameFromHost } from "~/lib/worker-name"
+import { CodeBlock, InlineCode } from "~/components/code-block"
 import {
   authConfigured,
   checkCredentials,
@@ -18,7 +18,7 @@ import {
 } from "~/server/auth.server"
 
 export const meta: Route.MetaFunction = () => [
-  { title: "Login | FormBucket" },
+  { title: "Sign in | FormBucket" },
   { name: "description", content: "Sign in to your FormBucket dashboard" },
 ]
 
@@ -41,7 +41,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!authConfigured(env)) return { error: "ADMIN_USERNAME and ADMIN_PASSWORD are not configured." }
 
   if (await isLoginThrottled(request, env)) {
-    return { error: "Too many failed attempts. Try again in 15 minutes." }
+    return { error: "Too many failed attempts from your address. Try again in 15 minutes." }
   }
 
   const form = await request.formData()
@@ -51,7 +51,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   await globalFailureDelay(env)
   if (!(await checkCredentials(env, username, password))) {
     await recordLoginFailure(request, env)
-    return { error: "Invalid username or password" }
+    return { error: "That username and password do not match." }
   }
 
   await clearLoginFailures(request, env)
@@ -68,7 +68,7 @@ npx wrangler secret put ADMIN_PASSWORD --name ${target}`
       <div className="w-full max-w-2xl space-y-6">
         <div className="text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-4 size-12 rounded-xl" />
-          <h1 className="text-3xl font-bold">One last step</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">One last step</h1>
           <p className="mt-2 text-muted-foreground">
             FormBucket is deployed and running. It has no default login, so add your admin{" "}
             {missing.length === 1 ? "variable" : "username and password"} to the Worker to sign in.
@@ -156,11 +156,11 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-md space-y-8">
+      <div className="w-full max-w-sm space-y-8">
         <div className="text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-4 size-12 rounded-xl" />
-          <h1 className="text-3xl font-bold">Welcome Back</h1>
-          <p className="mt-2 text-muted-foreground">Sign in to access your form backend</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Sign in to FormBucket</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Use the admin username and password set on your Worker.</p>
         </div>
 
         <Form method="post" className="space-y-6">
@@ -184,8 +184,7 @@ export default function Login() {
                 name="password"
                 type="password"
                 required
-                placeholder="Your password"
-                autoComplete="current-password"
+                                autoComplete="current-password"
                 disabled={isSubmitting}
               />
             </div>
@@ -196,7 +195,7 @@ export default function Login() {
           )}
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? "Signing In..." : "Sign In"}
+            {isSubmitting ? "Signing in..." : "Sign in"}
           </Button>
         </Form>
       </div>

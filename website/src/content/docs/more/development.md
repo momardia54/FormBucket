@@ -9,21 +9,24 @@ sidebar:
 cp .dev.vars.example .dev.vars      # set ADMIN_USERNAME / ADMIN_PASSWORD
 npm install
 npm run dev                         # applies migrations to a local D1, starts Vite on :5173
-npm test                            # unit tests
-npm run typecheck
+npm run check                       # typecheck and unit tests
+npm run test:e2e                    # builds, runs the Worker locally and drives it over HTTP
 npm run build && npm run preview    # production build against local D1
 ```
 
+Use Node 22. The end-to-end tests use their own throwaway credentials and a temporary database, so they never touch your `.dev.vars` or local data. GitHub Actions runs the typecheck, the unit tests, the end-to-end tests, `npm audit` and the docs build on every push and pull request to `develop` and `main`.
+
 | Path | Contents |
 |---|---|
-| `workers/app.ts` | Worker entry: routes `/f/*` and `/api/v1/*`, dashboard handler, cron. |
-| `app/server/` | Server-only code: `ingest` (public endpoints), `webhook`, `api` (pull API), `analytics`, `auth` (sessions), `blocks` (Blocked IPs), `turnstile`, `migrate` (automatic migrations), `headers` (CSP and security headers), `request-cache`. |
-| `app/lib/` | Code shared by the Worker and the dashboard: `schema` (field types, validation), `ip` (IPv4/IPv6/CIDR), `device`, `worker-name`. |
-| `scripts/` | Build helpers: `set-database-suffix.mjs` (the optional `DB_SUFFIX` variable). |
-| `app/routes/` | Dashboard pages. |
-| `app/components/ui/` | shadcn/ui components. |
+| `workers/app.ts` | Worker entry: runs pending migrations, routes the public endpoints, `/api/v1` and the dashboard, and the cron trigger. |
+| `app/server/public/` | The public endpoints: `submit` (`POST /f/:id`), `beacon` (views, starts and the tracking script), `events` (analytics rows and visitor hashes), `respond` (CORS, JSON or HTML answers). |
+| `app/server/` | Everything else that runs only on the server. One file per area, and the only place SQL is written: `forms`, `submissions`, `keys`, `consumers`, `blocks`, `webhook`, `analytics`, `auth` (login and sessions), `api` (the pull API router), `cron`, `migrate`, `meta` (install info), `dashboard` (helpers for routes), `headers` (CSP), `body` (capped body parsing), `turnstile`, `request-cache`. |
+| `app/lib/` | Pure code shared by the server and the browser, unit-tested: `schema` (field validation), `form-settings` (settings validation), `origins`, `webhook-config`, `csv`, `ip`, `device`, `labels` (every user-facing name for a stored code), `api-keys`, `worker-name`. |
+| `app/routes/` | Dashboard pages. `dashboard.tsx` is the sidebar layout, `form.tsx` the form header and tabs, `form.<tab>.tsx` one file per tab. Routes read and write through `app/server/` and contain no SQL. |
+| `app/components/` | Shared pieces (page header, save bar, sheets, code blocks) and `ui/` (shadcn/ui). |
 | `migrations/` | D1 migrations, applied in order. |
-| `tests/` | Unit tests (`npm test`): validation, IP and CIDR handling, Turnstile, security headers, request bodies, migrations, database naming. |
+| `scripts/` | Build helpers: `set-database-suffix.mjs` (the optional `DB_SUFFIX` variable). |
+| `tests/` | Unit tests (`npm test`) and `tests/e2e/` (`npm run test:e2e`). |
 | `CHANGELOG.md` | What changed in each version. |
 
 To exercise the cron locally, request `/cdn-cgi/handler/scheduled` on the dev server.
@@ -52,7 +55,7 @@ The **Deploy to Cloudflare** button installs from the default branch, so `main` 
 ### Day to day
 
 1. Work and push on `develop`.
-2. Test it: run the unit tests, build the docs and try out the behaviour you changed (see [Documentation is part of the change](#documentation-is-part-of-the-change)).
+2. Test it: `npm run check`, `npm run test:e2e`, build the docs and try out the behaviour you changed in a browser (see [Documentation is part of the change](#documentation-is-part-of-the-change)).
 3. When it is approved, merge `develop` into `main` (a merge commit or fast-forward, **not a squash**, so the two branches keep the same history).
 4. After a hotfix that landed on `main`, merge `main` back into `develop`.
 

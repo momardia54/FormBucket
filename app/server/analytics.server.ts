@@ -1,4 +1,4 @@
-import type { FieldDef } from "#/lib/schema"
+import type { FieldDef } from "~/lib/schema"
 import type { FormConfig } from "./forms.server"
 
 const DAY = 86_400_000
@@ -276,15 +276,4 @@ export async function getFieldInsights(env: Env, form: FormConfig, name: string,
     recent: recent.results,
     rejections: rejections.results,
   }
-}
-
-/** Housekeeping run by the cron trigger. */
-export async function pruneOldData(env: Env): Promise<void> {
-  const now = Date.now()
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM events WHERE created_at < ?").bind(now - 180 * DAY),
-    env.DB.prepare("DELETE FROM login_attempts WHERE created_at < ?").bind(now - DAY),
-    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
-    env.DB.prepare("DELETE FROM webhook_deliveries WHERE status != 'pending' AND created_at < ?").bind(now - 60 * DAY),
-  ])
 }

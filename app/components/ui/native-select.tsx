@@ -1,11 +1,11 @@
 import * as React from "react"
 import { ChevronDown } from "lucide-react"
 
-import { cn } from "#/lib/utils"
+import { cn } from "~/lib/utils"
 
-function NativeSelect({ className, children, ...props }: React.ComponentProps<"select">) {
+function NativeSelect({ className, wrapperClassName, children, ...props }: React.ComponentProps<"select"> & { wrapperClassName?: string }) {
   return (
-    <div className="relative w-full">
+    <div className={cn("relative w-full", wrapperClassName)}>
       <select
         data-slot="native-select"
         className={cn(

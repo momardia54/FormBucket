@@ -9,15 +9,15 @@ sidebar:
 
 ![Fields Enforce](/screenshots/fields-enforce.jpg)
 
-A new form has **no schema and accepts everything**. Defining fields does not change that: a schema is documentation until you turn on **Enforce this schema** on the *Fields* page. That lets you describe your data, look at analytics and field insights, and only start blocking when you are ready.
+A new form has **no schema and accepts everything**. Defining fields does not change that: a schema is documentation until you turn on **Reject submissions that don't match** on the *Fields* page. That lets you describe your data, look at analytics and field insights, and only start blocking when you are ready.
 
 | State | Behaviour |
 |---|---|
 | No fields | Everything is accepted and stored. |
-| Fields defined, enforcement **off** (default) | Everything is accepted and stored. The schema only drives analytics, the generated code samples and the *Try it* tester. |
+| Fields defined, enforcement **off** (default) | Everything is accepted and stored. The schema only drives analytics, the generated code samples and the *Try a submission* tester. |
 | Fields defined, enforcement **on** | Payloads that break a rule are rejected with `422` and a per-field error list, and counted in analytics. |
 
-The *Try it* box on the Fields page validates a pasted payload against your unsaved fields. With enforcement off it still lists what *would* be rejected once you switch it on. *Add fields found in submissions* scans your latest 50 entries for field names missing from the schema and guesses their types from the values (email, number, yes/no, URL, date, otherwise text). It is simple pattern matching, not AI, and nothing is saved until you press *Save schema*.
+The *Try a submission* box on the Fields page validates a pasted JSON body against your unsaved fields. With enforcement off it still lists what *would* be rejected once you switch it on. *Add … found in submissions* scans your latest 50 entries for field names missing from the list and guesses their types from the values (email, number, yes/no, URL, date, otherwise text). It is simple pattern matching, and nothing is saved until you press *Save changes*. Enforcement cannot be switched on without at least one field.
 
 ## Field types
 
@@ -32,7 +32,7 @@ The *Try it* box on the Fields page validates a pasted payload against your unsa
 | `number` | number or numeric string | Stored as a number. |
 | `integer` | whole number or numeric string | Stored as a number. |
 | `boolean` | `true/false`, `on/off`, `1/0`, `yes/no` | Stored as `true` / `false`. Unchecked checkboxes are simply absent. |
-| `select` | one of the listed choices | With *Allow selecting several* it accepts and stores an array. |
+| `select` | one of the listed choices | With *Allow several choices* it accepts and stores an array. |
 
 ## Rules per field
 
@@ -54,7 +54,7 @@ Only used when enforcement is on.
 | Mode | Behaviour |
 |---|---|
 | **Reject the submission** | Any unlisted field fails with `unknown_field`. Strictest, best against junk. |
-| **Drop them** | Unlisted fields are silently removed. |
+| **Drop those fields** | Unlisted fields are silently removed. |
 | **Keep them** | Unlisted fields are stored untouched. |
 
 ## Error format
@@ -62,7 +62,7 @@ Only used when enforcement is on.
 ```json
 {
   "ok": false,
-  "error": "Some fields are missing or invalid",
+  "error": "Some fields are missing or invalid.",
   "errors": [
     { "field": "email", "code": "invalid_format", "message": "Email must be a valid email address" },
     { "field": "phone", "code": "unknown_field", "message": "Unexpected field \"phone\"" }
