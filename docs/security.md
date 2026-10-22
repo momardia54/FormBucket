@@ -1,9 +1,4 @@
----
-title: Security
-description: How authentication, sessions, headers, public endpoints, API keys and webhooks are protected.
-sidebar:
-  order: 1
----
+# Security
 
 **Authentication and sessions**
 
@@ -24,7 +19,7 @@ sidebar:
 **Public endpoints**
 
 - Body size is capped while reading, for every content type.
-- Per-IP rate limit, form-wide limit and beacon caps bound how much a flood can write (see [Spam and access control](/guides/spam-protection/)).
+- Per-IP rate limit, form-wide limit and beacon caps bound how much a flood can write (see [Spam and access control](spam-protection.md)).
 - Keys such as `__proto__` are dropped and names such as `constructor` or `toString` are stored like any other field, so payloads cannot tamper with object prototypes.
 - Only the saved redirect URL is ever used, so there are no open redirects.
 

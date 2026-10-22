@@ -14,6 +14,6 @@ FormBucket is before 1.0. Only the latest release gets security fixes. Upgrading
 
 In scope: the Worker in this repository (public form endpoints, pull API, webhooks, dashboard, login and sessions, migrations).
 
-Out of scope: your Cloudflare account settings, the strength of the admin password you choose, and the documentation site in `website/`.
+Out of scope: your Cloudflare account settings, the strength of the admin password you choose, and the documentation website (the separate FormBucket-docs repository).
 
-The security model, and the limits we know about, are written down in the [security documentation](website/src/content/docs/more/security.md).
+The security model, and the limits we know about, are written down in the [security documentation](docs/security.md).

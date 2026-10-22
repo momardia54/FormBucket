@@ -1,11 +1,6 @@
----
-title: Sending data
-description: Post to a form from HTML, JavaScript or cURL, and what comes back.
-sidebar:
-  order: 1
----
+# Sending data
 
-![Connect](/screenshots/connect.jpg)
+![Connect](screenshots/connect.jpg)
 
 Every form has an endpoint: `https://<your-worker>/f/<form-id>`. The form id is created from the form name and never changes; it is shown under the form's name in the dashboard. The **Connect** tab generates the examples below for your fields and can send a test submission.
 `POST /api/forms/<form-id>/submissions` is accepted as an alias.

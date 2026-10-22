@@ -20,12 +20,13 @@ npm run check                    # typecheck and unit tests
 npm run test:e2e                 # end-to-end tests against a local Worker
 ```
 
-The code map, the branch model and the release steps are in the [development guide](website/src/content/docs/more/development.md).
+The code map, the branch model and the release steps are in the [development guide](https://github.com/momardia54/FormBucket-docs/blob/main/docs/local-development.md).
 
 ## Pull requests
 
 - Open them against `develop`, never `main`.
 - Keep each one to one change, with a test: unit tests for logic in `app/lib/` and `app/server/`, the end-to-end suite for behaviour across requests.
-- Update the documentation page in `website/src/content/docs/` and add a line to `CHANGELOG.md`. If you change the database, add a new migration (never edit an applied one; additive changes only).
-- CI must pass: typecheck, unit tests, end-to-end tests and the docs build, which fails on broken links.
+- Update the matching guide in `docs/` (relative links to other `.md` files, so it reads well on GitHub) and add a line to `CHANGELOG.md`. If you change the database, add a new migration (never edit an applied one; additive changes only).
+- CI must pass: typecheck, unit tests and end-to-end tests.
+- The documentation website lives in [FormBucket-docs](https://github.com/momardia54/FormBucket-docs) and copies the guides from here; pages such as getting started and deployment are edited there.
 - Match the surrounding style: two spaces, no semicolons, double quotes, short comments that explain why.

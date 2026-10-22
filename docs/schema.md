@@ -1,13 +1,8 @@
----
-title: Schema and validation
-description: Describe your fields, then optionally enforce them.
-sidebar:
-  order: 2
----
+# Schema and validation
 
-![Fields](/screenshots/fields.jpg)
+![Fields](screenshots/fields.jpg)
 
-![Fields Enforce](/screenshots/fields-enforce.jpg)
+![Fields Enforce](screenshots/fields-enforce.jpg)
 
 A new form has **no schema and accepts everything**. Defining fields does not change that: a schema is documentation until you turn on **Reject submissions that don't match** on the *Fields* page. That lets you describe your data, look at analytics and field insights, and only start blocking when you are ready.
 

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   app:
-    name: App (types, unit tests, end-to-end tests)
+    name: Types, unit tests, end-to-end tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,19 +27,3 @@ jobs:
       - run: npm run test:e2e
       - run: npm audit --omit=dev --audit-level=high
 
-  docs:
-    name: Docs site (build and link check)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: website
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: website/package-lock.json
-      - run: npm ci
-      - run: npm run build

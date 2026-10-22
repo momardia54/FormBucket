@@ -1,11 +1,6 @@
----
-title: Spam protection and blocking
-description: Honeypot, allowed origins, rate limits, Cloudflare Turnstile, automatic blocking and the Blocked IPs list.
-sidebar:
-  order: 3
----
+# Spam protection and blocking
 
-![Protection](/screenshots/protection.jpg)
+![Protection](screenshots/protection.jpg)
 
 Configured per form on the **Protection** tab, except *Accept submissions* and the redirect, which are on **Settings**.
 
@@ -42,7 +37,7 @@ A plain HTML form sends the token by itself. With `fetch`, read it with `turnsti
 | Situation | Result |
 |---|---|
 | Valid token | Continues to schema validation. |
-| Missing or failed token | `403`, counted in analytics as `turnstile failed`, and counts towards [automatic blocking](/guides/spam-protection/#automatic-blocking). |
+| Missing or failed token | `403`, counted in analytics as `turnstile failed`, and counts towards [automatic blocking](#automatic-blocking). |
 | Wrong secret key | `503` and analytics show `turnstile misconfigured`. Never counted against the visitor. |
 | Cloudflare unreachable | `503` (`turnstile unavailable`). Never counted against the visitor. |
 
@@ -59,7 +54,7 @@ Each rule reads: *block after **N** attempts within one hour, for 1 hour, 6 hour
 
 ## Blocked IPs
 
-![Blocked IPs](/screenshots/blocked-ips.jpg)
+![Blocked IPs](screenshots/blocked-ips.jpg)
 
 The **Blocked IPs** page (sidebar, under Workspace) lists every active block with its address, why it was blocked (manual, honeypot or Turnstile), the form whose rule triggered it, a note, when it was created and when it expires. You can:
 

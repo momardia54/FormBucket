@@ -1,15 +1,10 @@
----
-title: Pull API
-description: Let your apps read new submissions with server-side cursors.
-sidebar:
-  order: 6
----
+# Pull API
 
-![Api](/screenshots/api.jpg)
+![Api](screenshots/api.jpg)
 
-![Api Consumers](/screenshots/api-consumers.jpg)
+![Api Consumers](screenshots/api-consumers.jpg)
 
-![Api Keys](/screenshots/api-keys.jpg)
+![Api Keys](screenshots/api-keys.jpg)
 
 For apps that need to *read* submissions: n8n, cron jobs, scripts, reporting.
 
@@ -131,4 +126,4 @@ for (;;) {
 
 ## n8n
 
-Use an **HTTP Request** node on a Schedule Trigger: `GET …/consumers/n8n/pull?ack=true`, then split `data` into items. Or skip polling and use the [webhook](/guides/webhooks/) with n8n's Webhook trigger node.
+Use an **HTTP Request** node on a Schedule Trigger: `GET …/consumers/n8n/pull?ack=true`, then split `data` into items. Or skip polling and use the [webhook](webhooks.md) with n8n's Webhook trigger node.

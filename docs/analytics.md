@@ -1,24 +1,19 @@
----
-title: Analytics
-description: Views, conversion, funnel, rejections and per-field insights, without cookies or stored IPs.
-sidebar:
-  order: 4
----
+# Analytics
 
-![Analytics](/screenshots/analytics.jpg)
+![Analytics](screenshots/analytics.jpg)
 
-![Analytics Breakdown](/screenshots/analytics-breakdown.jpg)
+![Analytics Breakdown](screenshots/analytics-breakdown.jpg)
 
-![Field Insights](/screenshots/field-insights.jpg)
+![Field Insights](screenshots/field-insights.jpg)
 
 Every form has an **Analytics** tab. Choose the period at the top right: the last 7, 30 or 90 days, the last 6 or 12 months, all time (since the form was created), or a custom range of dates. Periods up to 93 days are shown by day, up to 400 days by week (starting Monday), longer ones by month. Everything is in UTC, and the address keeps the period (`?range=365` or `?from=2026-01-01&to=2026-03-31`), so you can bookmark or share it.
 
-*Submitted* counts come from the stored submissions, so they reach back as far as your [data retention](/guides/dashboard/#data-retention) allows. Views, starts, rejections and blocks are analytics events, which are kept for 180 days; when a period reaches further back, a notice says from which date those numbers are complete.
+*Submitted* counts come from the stored submissions, so they reach back as far as your [data retention](dashboard.md#data-retention) allows. Views, starts, rejections and blocks are analytics events, which are kept for 180 days; when a period reaches further back, a notice says from which date those numbers are complete.
 
 | Metric | Source |
 |---|---|
 | **Submitted** | Accepted entries, and how many different people sent them. |
-| **Views** | Page loads reported by the [tracking snippet](/guides/analytics/#tracking-snippet). |
+| **Views** | Page loads reported by the [tracking snippet](#tracking-snippet). |
 | **Started** | First focus on a field of the form, also from the snippet. |
 | **Conversion** | Submissions ÷ views, capped at 100%. |
 | **Rejected** | Submissions that failed validation, with field and reason, and their share of all attempts. |
@@ -51,7 +46,7 @@ Anyone can send a request to the tracking endpoint, so it filters what it counts
 | The request carries an `Origin` or `Referer` header. | Real browsers always send one. `curl` and most scripts do not, which removes the bulk of cheap spam. |
 | The `User-Agent` is not a script or crawler (curl, wget, python-requests, node-fetch, axios, Googlebot and similar). | They are not people. |
 | The site is in **Allowed origins**, when you have set that list. | Only your own websites count. **Recommended:** without it anyone can report views. |
-| The address is not on the [Blocked IPs](/guides/spam-protection/#blocked-ips) list. | Blocked is blocked. |
+| The address is not on the [Blocked IPs](spam-protection.md#blocked-ips) list. | Blocked is blocked. |
 | **That IP has not already been counted for the same event in the last 30 minutes.** | One view and one start per IP per 30 minutes. Reloading the page, opening it in another tab or changing the `User-Agent` does not add views. |
 | The form has had fewer than 300 counted views and starts in the last minute. | Bounds how much a flood can write to your database. |
 

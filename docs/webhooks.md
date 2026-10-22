@@ -1,13 +1,8 @@
----
-title: Webhooks
-description: Send every submission to a URL, signed and retried automatically.
-sidebar:
-  order: 5
----
+# Webhooks
 
-![Webhook](/screenshots/webhook.jpg)
+![Webhook](screenshots/webhook.jpg)
 
-![Webhook Deliveries](/screenshots/webhook-deliveries.jpg)
+![Webhook Deliveries](screenshots/webhook-deliveries.jpg)
 
 Each form can post every accepted submission to one URL (n8n, Zapier, Make, your own server).
 

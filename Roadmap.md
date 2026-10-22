@@ -1,9 +1,4 @@
----
-title: Road to 1.0.0
-description: What still needs doing before FormBucket reaches 1.0.0.
-sidebar:
-  order: 7
----
+# Road to 1.0.0
 
 This is the to-do list for 1.0.0. We tick things off as they get done and add new ones when we find them. The current version is 0.4.0.
 
@@ -17,7 +12,7 @@ Once we release 1.0.0, a change that breaks existing setups only goes into a new
 - the configuration variables (secrets and build variables)
 - upgrading without losing data (migrations only add things)
 
-Until then the version stays at 0.x and a minor release can change any of this. For how version numbers work, see [Branches and releases](/more/development/#branches-and-releases) and the [Changelog](/more/changelog/).
+Until then the version stays at 0.x and a minor release can change any of this. For how version numbers work, see [Branches and releases](https://github.com/momardia54/FormBucket-docs/blob/main/docs/local-development.md#branches-and-releases) and the [Changelog](CHANGELOG.md).
 
 ## Already done
 
@@ -40,12 +35,13 @@ Most people will probably install with the Deploy button or by connecting the re
 - [ ] Install by **connecting the repository (Workers Builds)** and check the build and deploy commands, the build watch paths and the `DB_SUFFIX` build variable
 - [ ] Ask someone else to **follow the Quickstart from scratch** and fix whatever confuses them
 - [ ] Check the free plan's **limit on cron triggers** (we think it is 5 per account) and either document it or make the cron optional
-- [ ] Publish the docs site and point the README links at it
+- [x] Move the documentation website into its own repository ([FormBucket-docs](https://github.com/momardia54/FormBucket-docs), VitePress), with the guides kept here in `docs/`
+- [ ] Create the FormBucket-docs repository on GitHub, publish the site and link it from the README
 - [ ] Try the release process once: a beta tag from `develop`, then a stable tag from `main`
 
 ## 2. Automated checks and more testing
 
-- [x] **GitHub Actions** on `develop` and `main` running the typecheck, the unit tests, the end-to-end tests, `npm audit` and the docs build (which fails on broken links). The workflow is in the repository; its first run on GitHub is still to be watched
+- [x] **GitHub Actions** on `develop` and `main` running the typecheck, the unit tests, the end-to-end tests, `npm audit` and a check of every relative link and anchor in the documentation. The workflow is in the repository; its first run on GitHub is still to be watched
 - [x] **End-to-end tests** against a local Worker covering submit, store, validation, pull with a cursor, permissions, webhook delivery and signature, honeypot, block and unblock, export and delete (`npm run test:e2e`)
 - [ ] Check **Firefox, Safari and a phone-sized window** (login, dashboard, tracking snippet). Only Chrome was checked after the security header changes
 - [ ] Try **Turnstile with a real widget** on a real page. So far we only used Cloudflare's test keys
@@ -100,4 +96,4 @@ Each of these is either fixed before 1.0.0 or written down as something we chose
 | 5 | `v1.0.0-rc.1` | Section 3 done. We run real forms on it for a week or two |
 | 6 | `v1.0.0` | Nothing broke while testing the release candidate |
 
-Beta builds (`v0.4.0-beta.1` and so on) are tagged from `develop` in between. See [Branches and releases](/more/development/#branches-and-releases).
+Beta builds (`v0.4.0-beta.1` and so on) are tagged from `develop` in between. See [Branches and releases](https://github.com/momardia54/FormBucket-docs/blob/main/docs/local-development.md#branches-and-releases).

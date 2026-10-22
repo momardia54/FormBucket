@@ -1,9 +1,4 @@
----
-title: API endpoints
-description: Every pull API endpoint, with its parameters and error codes.
-sidebar:
-  order: 1
----
+# API endpoints
 
 | Method | Path | Description | Key |
 |---|---|---|---|

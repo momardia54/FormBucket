@@ -1,9 +1,4 @@
----
-title: Limits
-description: Free-plan quotas and FormBucket's own limits.
-sidebar:
-  order: 2
----
+# Limits
 
 Approximate; check Cloudflare's current limits for your plan.
 
