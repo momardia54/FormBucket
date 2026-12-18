@@ -2,6 +2,11 @@
 
 All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](https://github.com/momardia54/FormBucket-docs/blob/main/docs/getting-started.md).
 
+## 0.4.1
+
+### Fixed
+- **"Database upgrade failed" page that stayed until a hard reload.** The check that brings the database up to date was shared between requests; when the first request ended early (for example a cancelled link prefetch), the others failed with *"This promise was created by a request that has since ended"*, and that Worker instance kept failing. Each request now checks for itself until the first success. The blocked-address list on the public endpoint had the same pattern and is fixed too. No action needed: deploy the new version.
+
 ## 0.4.0
 
 A rebuild of the dashboard and of the code behind it. The public endpoint, the pull API and the webhook keep their formats, and existing data is kept.
