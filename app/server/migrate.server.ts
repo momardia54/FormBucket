@@ -71,32 +71,35 @@ export function foreignDatabaseReason(applied: number, tables: string[]): string
 
 export class ForeignDatabaseError extends Error {}
 
-let ready: Promise<void> | null = null
+// Only a finished result is kept per isolate, never a promise: Workers refuse to settle a promise for a request
+// other than the one that created it, so a shared in-flight check fails every request that waits on it once the
+// first request ends (a cancelled prefetch is enough), and the stuck promise would break the isolate for good.
+// Requests that arrive before the first success each check for themselves; apply() tolerates the race.
+let migrated = false
 
-/** Cheap after the first call in an isolate. Safe to call on every request. */
-export function ensureMigrated(db: D1Database, migrations: Migration[]): Promise<void> {
-  if (!ready) {
-    ready = (async () => {
-      await db
-        .prepare(
-          "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)"
-        )
-        .run()
-      const done = await appliedNames(db)
-      const tables = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
-      // Count only our own migration names: another app's Wrangler migrations live in the same table.
-      const ours = migrations.filter((m) => done.has(m.name)).length
-      const foreign = foreignDatabaseReason(ours, tables.results.map((t) => t.name))
-      if (foreign) throw new ForeignDatabaseError(foreign)
-      for (const migration of [...migrations].sort((a, b) => a.name.localeCompare(b.name))) {
-        if (!done.has(migration.name)) await apply(db, migration)
-      }
-    })().catch((error) => {
-      ready = null // retry on the next request instead of caching the failure
-      throw error
-    })
+/** Cheap after the first success in an isolate. Safe to call on every request. */
+export async function ensureMigrated(db: D1Database, migrations: Migration[]): Promise<void> {
+  if (migrated) return
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)"
+    )
+    .run()
+  const done = await appliedNames(db)
+  const tables = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
+  // Count only our own migration names: another app's Wrangler migrations live in the same table.
+  const ours = migrations.filter((m) => done.has(m.name)).length
+  const foreign = foreignDatabaseReason(ours, tables.results.map((t) => t.name))
+  if (foreign) throw new ForeignDatabaseError(foreign)
+  for (const migration of [...migrations].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!done.has(migration.name)) await apply(db, migration)
   }
-  return ready
+  migrated = true
+}
+
+/** For tests: forget that this isolate is up to date. */
+export function resetMigratedForTests() {
+  migrated = false
 }
 
 /** Response shown when the database cannot be brought up to date. */

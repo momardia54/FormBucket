@@ -18,8 +18,9 @@ type Active = { cidr: Cidr; expires_at: number | null }
 // instead of costing a database read each time. A change made in the dashboard reaches other
 // running instances within CACHE_TTL_MS.
 const CACHE_TTL_MS = 10_000
+// Only loaded rows are shared between requests, never an in-flight promise (Workers cannot settle a promise
+// for a request other than the one that created it).
 let cache: { at: number; rows: Active[] } | null = null
-let loading: Promise<Active[]> | null = null
 
 export function invalidateBlocks() {
   cache = null
@@ -41,8 +42,7 @@ export async function isBlocked(env: Env, rawIp: string): Promise<boolean> {
   const ip = parseIp(rawIp)
   if (!ip) return false
   if (!cache || Date.now() - cache.at > CACHE_TTL_MS) {
-    loading ??= loadActive(env).finally(() => (loading = null))
-    cache = { at: Date.now(), rows: await loading }
+    cache = { at: Date.now(), rows: await loadActive(env) }
   }
   const now = Date.now()
   return cache.rows.some((r) => (r.expires_at === null || r.expires_at > now) && cidrContains(r.cidr, ip))
