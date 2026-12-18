@@ -34,6 +34,7 @@ A rebuild of the dashboard and of the code behind it. The public endpoint, the p
 - Code: one module per area in `app/server/` holds all SQL (routes have none), the public endpoints live in `app/server/public/`, settings validation is pure and unit-tested in `app/lib/`, and the import alias is `~/` only. `@tanstack/react-table` was removed; `sonner` was added for the confirmations.
 
 ### Fixed
+- **Security:** react-router updated to 7.18.8 for two high-severity advisories in 7.0.0 to 7.18.4 (GHSA-2rq8-3rm6-2w8f, an unauthenticated denial of service during server rendering, and GHSA-qhgm-jj2j-75wj, prototype pollution in the turbo-stream decoder).
 - Renaming a form or switching it on or off did not update the sidebar until a full reload.
 - Analytics notices broke into one word per line.
 - Long code examples and the webhook secret could push past the edge of their section.
