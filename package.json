@@ -1,10 +1,10 @@
 {
 	"name": "formbucket",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
-	"description": "Self-hosted form backend on Cloudflare Workers: schema validation, analytics, webhooks and a pull API with cursors.",
+	"description": "Self-hosted form backend on Cloudflare Workers and D1: validation, analytics, signed webhooks and a pull API with cursors.",
 	"scripts": {
 		"build": "react-router build && node scripts/set-database-suffix.mjs",
 		"migrate": "wrangler d1 migrations apply DB --local",
@@ -14,7 +14,9 @@
 		"dev": "npm run migrate && react-router dev",
 		"preview": "npm run build && vite preview",
 		"typecheck": "npm run cf-typegen && react-router typegen && tsc -b",
-		"test": "tsx --test tests/*.test.ts"
+		"test": "tsx --test tests/*.test.ts",
+		"test:e2e": "npm run build && tsx --test --test-concurrency=1 tests/e2e/*.e2e.ts",
+		"check": "npm run typecheck && npm test"
 	},
 	"dependencies": {
 		"@radix-ui/react-avatar": "^1.1.11",
@@ -27,7 +29,6 @@
 		"@radix-ui/react-switch": "^1.2.6",
 		"@radix-ui/react-tabs": "^1.1.13",
 		"@radix-ui/react-tooltip": "^1.2.8",
-		"@tanstack/react-table": "^8.21.3",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"date-fns": "^4.1.0",
@@ -37,13 +38,14 @@
 		"prism-react-renderer": "^2.4.1",
 		"react": "^19.2.4",
 		"react-dom": "^19.2.4",
-		"react-router": "^7.13.0",
+		"react-router": "^7.18.8",
 		"recharts": "^2.15.4",
+		"sonner": "^2.0.7",
 		"tailwind-merge": "^3.4.0"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^1.21.0",
-		"@react-router/dev": "^7.13.0",
+		"@react-router/dev": "^7.18.8",
 		"@tailwindcss/vite": "^4.1.18",
 		"@types/node": "^22.19.7",
 		"@types/react": "^19.2.10",
@@ -66,7 +68,7 @@
 				"description": "Password for the dashboard (12+ random characters, stored as an encrypted secret). Can also be added after deploying; the app shows setup instructions until it exists."
 			},
 			"SESSION_SECRET": {
-				"description": "Optional. Random string (32+ chars, e.g. `openssl rand -hex 32`) used to sign login cookies. If left empty a key is derived from the admin password."
+				"description": "Optional but recommended. A random string of 32+ characters (for example from `openssl rand -hex 32`). It salts visitor hashes and signs sessions. If empty, a key is derived from the admin password."
 			}
 		}
 	}

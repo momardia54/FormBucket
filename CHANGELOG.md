@@ -1,15 +1,60 @@
 # Changelog
 
-All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](website/src/content/docs/getting-started/quickstart.md).
+All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](https://github.com/momardia54/FormBucket-docs/blob/main/docs/getting-started.md).
+
+## 0.4.0
+
+A rebuild of the dashboard and of the code behind it. The public endpoint, the pull API and the webhook keep their formats, and existing data is kept.
+
+### Added
+- **Email notifications** over SMTP. Set one mail server on the new *Email* page (host, port, SSL/TLS or STARTTLS, login, sender; the password is write-only), then switch email on per form with up to 5 recipients and an optional Reply-To field. Every accepted submission is sent as an HTML table with its context (plus a plain-text copy), retried like webhooks and logged with *Send again* on the form's new *Email* tab and in the submission panel. Port 25 is blocked by Cloudflare and refused. Migration `0006` adds the tables and columns automatically. See [Email notifications](docs/email.md).
+- **Flexible analytics period**: the last 7, 30 or 90 days, 6 or 12 months, all time, or a custom range of dates (up to 5 years). Long periods are grouped by week or month, and the address keeps the period so it can be shared. *Submitted* now counts stored submissions, so it is complete beyond the 180 days that analytics events are kept; a notice says when older views and rejections are missing. See [Analytics](docs/analytics.md).
+- **Forms overview** at `/forms`: every form with its total, the last 7 days compared with the 7 before, and when the last submission arrived. New forms open on their *Connect* tab. See [The dashboard](docs/dashboard.md).
+- **Test sender** on the *Connect* tab: posts a real submission from the dashboard and shows the status and the answer.
+- **Data retention** per form (*Settings*): delete submissions after 30, 90, 180 or 365 days, run once an hour. The default stays *Keep forever*. See [Data retention](docs/dashboard.md#data-retention).
+- **API key permissions.** *Read and consume* keys (as before) or *Read only* keys, which can list forms, submissions and consumers but get `403 insufficient_permission` on pull, ack, reset and delete. See [Pull API](docs/pull-api.md#authentication).
+- **Compare-and-set for cursors.** `ack` and `reset` accept `expect`; when the stored cursor differs the answer is `409 cursor_conflict` and nothing moves. See [Several workers on one consumer](docs/pull-api.md#several-workers-on-one-consumer).
+- `GET …/consumers` returns each consumer's `pending` count.
+- **Bulk delete** of up to 100 submissions, and previous/next buttons in the submission panel, whose address (`?s=<id>`) can be shared.
+- **Install details** in *Settings*: FormBucket version, database schema version and an install id.
+- **End-to-end tests** (`npm run test:e2e`) that build the Worker, run it locally and check login, submit, validation, honeypot and automatic blocking, manual blocks, signed webhook delivery, the pull API with permissions and compare-and-set, export, bulk delete and form deletion.
+- **Documentation moved.** The guides are Markdown files in `docs/` (readable on GitHub), the screenshots in `docs/screenshots/` and the roadmap in `Roadmap.md`. The documentation website is now its own repository, [FormBucket-docs](https://github.com/momardia54/FormBucket-docs) (VitePress), which copies those files in with `npm run sync`. The `website/` folder is gone, so a copy made with the Deploy button no longer contains the docs site.
+- **GitHub Actions** (typecheck, unit tests, end-to-end tests, `npm audit`), **Dependabot**, `SECURITY.md`, `CONTRIBUTING.md` and issue templates.
+
+### Changed
+- **New dashboard layout.** The sidebar lists your forms and the workspace pages; each form has a header with its status and endpoint, and tabs: *Submissions, Analytics, Fields, Connect, Webhook, Email, Pull API, Protection, Settings*. *Integration* is now *Connect*. Spam and limit settings moved from *Settings* to the new *Protection* tab. Pages use the full width of the window, and settings-style tabs are sections separated by lines instead of boxes.
+- **Submissions are paged and searched on the server**, 50 per page, instead of the latest 1,000 loaded into the browser. Search also finds a submission by its id.
+- **Settings pages** show a *Save changes* / *Discard* bar while something is unsaved, errors next to the field concerned, and a short confirmation after each save. Replacing the webhook secret and resetting a consumer now ask for confirmation.
+- **Wording** across the dashboard and the docs: one name per thing (for example *Submitted*, *Rejected*, *Spam and blocked*; *Send again* instead of *Resend*; country names instead of codes; field names shown as titles).
+- **Analytics**: a stacked daily chart of every attempt by outcome, or of views, with colours checked for colour-blind separation in both themes; five headline numbers instead of four.
+- **Pull API pages stop growing past about 5 MB** of submission data (always at least one entry) and report `has_more: true`.
+- Dashboard pages look up the session and the form at the same time instead of one after the other.
+- The thank-you and error pages of plain HTML posts link back to the page the visitor came from.
+- Old dashboard addresses redirect: `/forms/keys` to `/keys`, `/forms/blocked-ips` to `/blocked-ips`, `/forms/<id>/integration` to `/forms/<id>/connect`.
+- Code: one module per area in `app/server/` holds all SQL (routes have none), the public endpoints live in `app/server/public/`, settings validation is pure and unit-tested in `app/lib/`, and the import alias is `~/` only. `@tanstack/react-table` was removed; `sonner` was added for the confirmations.
+
+### Fixed
+- **Security:** react-router updated to 7.18.8 for two high-severity advisories in 7.0.0 to 7.18.4 (GHSA-2rq8-3rm6-2w8f, an unauthenticated denial of service during server rendering, and GHSA-qhgm-jj2j-75wj, prototype pollution in the turbo-stream decoder).
+- Renaming a form or switching it on or off did not update the sidebar until a full reload.
+- Analytics notices broke into one word per line.
+- Long code examples and the webhook secret could push past the edge of their section.
+- The client IP fallback (local tools only) used the whole `X-Forwarded-For` list instead of its first entry.
+- Random ids and keys had a slight bias towards some characters.
+- A `3xx` answer from a webhook receiver now says that redirects are not followed.
+
+### Upgrading from 0.3
+- Deploy as usual. Migration `0005_retention_permissions_meta.sql` is applied automatically on the first request: it adds `retention_days` (0, keep forever), the key `permission` (existing keys become *consume*, so nothing changes for them) and the `app_meta` table.
+- If the Worker is bound to a database that holds another app's tables and none of FormBucket's, it now refuses to start with *This is not FormBucket's database* instead of adding its tables.
+- Bookmarks to the old dashboard addresses keep working through redirects.
 
 ## 0.3.1
 
 Documentation and branding only. The app itself behaves exactly like 0.3.0.
 
 ### Added
-- **Roadmap to 1.0.0**: a public checklist of what is left before the API can be frozen, with a release plan. See [Road to 1.0.0](website/src/content/docs/more/roadmap.md).
-- **Branching and release notes** in the development guide: `main` is stable, `develop` is where work happens, and pre-release builds are tagged from `develop` as `v0.4.0-beta.1` and so on. See [Branches and releases](website/src/content/docs/more/development.md#branches-and-releases).
-- **The `website/` folder in your copy**: the Deploy page now explains that the button copies the docs source too, that it doesn't affect the app, and how to remove it or exclude it from build watch paths. See [The `website/` folder in your copy](website/src/content/docs/getting-started/deploy.md#the-website-folder-in-your-copy).
+- **Roadmap to 1.0.0**: a public checklist of what is left before the API can be frozen, with a release plan. See [Road to 1.0.0](Roadmap.md).
+- **Branching and release notes** in the development guide: `main` is stable, `develop` is where work happens, and pre-release builds are tagged from `develop` as `v0.4.0-beta.1` and so on. See [Branches and releases](https://github.com/momardia54/FormBucket-docs/blob/main/docs/local-development.md#branches-and-releases).
+- **The `website/` folder in your copy**: the Deploy page now explains that the button copies the docs source too, that it doesn't affect the app, and how to remove it or exclude it from build watch paths.
 - **GitHub star count** next to the GitHub link in the docs site header. It is loaded in the visitor's browser, cached for an hour, and hidden if GitHub can't be reached.
 
 ### Changed
@@ -27,15 +72,15 @@ Documentation and branding only. The app itself behaves exactly like 0.3.0.
 ## 0.3.0
 
 ### Added
-- **Cloudflare Turnstile** (optional, per form). Site key and secret in *Settings → Bot protection*; the Integration tab shows the widget snippet. Failed checks return `403`; a wrong secret or a Cloudflare outage returns `503` and is never counted against the visitor. See [Cloudflare Turnstile](website/src/content/docs/guides/spam-protection.md#cloudflare-turnstile-optional-per-form).
-- **Automatic blocking** (per form): block a visitor after N honeypot hits or failed Turnstile checks within an hour, for hours, days or permanently. IPv4 exact address, IPv6 whole `/64`. See [Automatic blocking](website/src/content/docs/guides/spam-protection.md#automatic-blocking).
-- **Blocked IPs page**: block IPv4, IPv6 or CIDR ranges manually, list and search every active block with its reason, unblock with one click. Ranges broader than `/16` (IPv4) or `/32` (IPv6) and ranges containing your own address are refused. Blocked requests are refused before any database access. See [Blocked IPs](website/src/content/docs/guides/spam-protection.md#blocked-ips).
-- **Cursor reset with `back`**: `POST …/consumers/:name/reset` accepts `{ "back": N }` to replay the last N entries of a form (correct even though cursor numbers are shared by all forms and have gaps). See [Moving a cursor](website/src/content/docs/guides/pull-api.md#moving-a-cursor).
-- **View spam protection.** Views and starts are ignored when the request has no `Origin`/`Referer`, comes from a script or crawler user agent, or the IP was already counted in the last 30 minutes (changing the `User-Agent` no longer creates a second view). Analytics warns when a flood made views drop (over 300 per minute) and when *Allowed origins* is empty. Recipe for counting only new visitors with your own cookie. See [How views are counted](website/src/content/docs/guides/analytics.md#how-views-are-counted).
+- **Cloudflare Turnstile** (optional, per form). Site key and secret in *Settings → Bot protection*; the Integration tab shows the widget snippet. Failed checks return `403`; a wrong secret or a Cloudflare outage returns `503` and is never counted against the visitor. See [Cloudflare Turnstile](docs/spam-protection.md#cloudflare-turnstile-optional-per-form).
+- **Automatic blocking** (per form): block a visitor after N honeypot hits or failed Turnstile checks within an hour, for hours, days or permanently. IPv4 exact address, IPv6 whole `/64`. See [Automatic blocking](docs/spam-protection.md#automatic-blocking).
+- **Blocked IPs page**: block IPv4, IPv6 or CIDR ranges manually, list and search every active block with its reason, unblock with one click. Ranges broader than `/16` (IPv4) or `/32` (IPv6) and ranges containing your own address are refused. Blocked requests are refused before any database access. See [Blocked IPs](docs/spam-protection.md#blocked-ips).
+- **Cursor reset with `back`**: `POST …/consumers/:name/reset` accepts `{ "back": N }` to replay the last N entries of a form (correct even though cursor numbers are shared by all forms and have gaps). See [Moving a cursor](docs/pull-api.md#moving-a-cursor).
+- **View spam protection.** Views and starts are ignored when the request has no `Origin`/`Referer`, comes from a script or crawler user agent, or the IP was already counted in the last 30 minutes (changing the `User-Agent` no longer creates a second view). Analytics warns when a flood made views drop (over 300 per minute) and when *Allowed origins* is empty. Recipe for counting only new visitors with your own cookie. See [How views are counted](docs/analytics.md#how-views-are-counted).
 - **View all panels** on the Analytics cards (countries, sites, devices, rejected fields): searchable, loaded 50 at a time. Field insights can show up to 50 top values.
 - **Setup screen.** When `ADMIN_USERNAME` / `ADMIN_PASSWORD` are not set, the login page explains what is missing and shows both ways to add them (dashboard steps, and `wrangler secret put` commands filled in with the real Worker name). Deploying without them never fails.
 - **Automatic database migrations.** The migrations are bundled into the Worker and applied on the first request after a deploy, so installs made from the Cloudflare dashboard need no commands. Shares `d1_migrations` with Wrangler.
-- **Optional `DB_SUFFIX` build variable**: names the database `<worker-name>-<suffix>` (for example `formbucket-x7k2`). See [Databases and multiple installs](website/src/content/docs/getting-started/configuration.md#databases-and-multiple-installs).
+- **Optional `DB_SUFFIX` build variable**: names the database `<worker-name>-<suffix>` (for example `formbucket-x7k2`). See [Databases and multiple installs](https://github.com/momardia54/FormBucket-docs/blob/main/docs/configuration.md#databases-and-multiple-installs).
 - **Loading feedback**: a progress bar, pending styling on sidebar links, prefetch on hover.
 - **Documentation website** (`website/`, built with Astro Starlight): the README split into one page per topic with a sidebar built from the folders, full-text search, dark mode and a build that fails on broken internal links. New pages: Quickstart and Documentation site. It is a separate Cloudflare Worker (`formbucket-docs`) from the app, deployed independently; see `website/README.md`.
 - Documentation in the README: Architecture (request flow, tables, migrations, performance), a table of every dashboard page, and this changelog.

@@ -1,4 +1,5 @@
-import type { FieldDef, UnknownFieldsMode } from "#/lib/schema"
+import type { FieldDef, UnknownFieldsMode } from "~/lib/schema"
+import type { GeneralSettings, ProtectionSettings } from "~/lib/form-settings"
 import { safeJsonParse } from "./util.server"
 import { memo } from "./request-cache.server"
 
@@ -26,22 +27,24 @@ export type FormRow = {
   webhook_url: string | null
   webhook_secret: string | null
   webhook_headers: string
+  email_enabled: number
+  email_to: string
+  email_reply_to_field: string
+  retention_days: number
   created_at: number
   updated_at: number
 }
 
-export type FormConfig = Omit<
-  FormRow,
-  "fields" | "allowed_origins" | "webhook_headers" | "enabled" | "webhook_enabled" | "schema_enforced" | "turnstile_enabled"
-> & {
-  enabled: boolean
-  schema_enforced: boolean
-  turnstile_enabled: boolean
-  webhook_enabled: boolean
-  fields: FieldDef[]
-  allowed_origins: string[]
-  webhook_headers: Record<string, string>
-}
+type BoolColumn = "enabled" | "schema_enforced" | "turnstile_enabled" | "webhook_enabled" | "email_enabled"
+type JsonColumn = "fields" | "allowed_origins" | "webhook_headers" | "email_to"
+
+export type FormConfig = Omit<FormRow, BoolColumn | JsonColumn> &
+  Record<BoolColumn, boolean> & {
+    fields: FieldDef[]
+    allowed_origins: string[]
+    webhook_headers: Record<string, string>
+    email_to: string[]
+  }
 
 export function parseForm(row: FormRow): FormConfig {
   return {
@@ -50,9 +53,13 @@ export function parseForm(row: FormRow): FormConfig {
     schema_enforced: row.schema_enforced === 1,
     turnstile_enabled: row.turnstile_enabled === 1,
     webhook_enabled: row.webhook_enabled === 1,
+    email_enabled: row.email_enabled === 1,
     fields: safeJsonParse<FieldDef[]>(row.fields, []),
     allowed_origins: safeJsonParse<string[]>(row.allowed_origins, []),
     webhook_headers: safeJsonParse<Record<string, string>>(row.webhook_headers, {}),
+    email_to: safeJsonParse<string[]>(row.email_to, []),
+    email_reply_to_field: row.email_reply_to_field ?? "",
+    retention_days: row.retention_days ?? 0,
   }
 }
 
@@ -61,15 +68,14 @@ async function loadForm(env: Env, id: string): Promise<FormConfig | null> {
   return row ? parseForm(row) : null
 }
 
+/** The form row, looked up once per GET request however many loaders ask for it. */
 export function getForm(env: Env, id: string): Promise<FormConfig | null> {
-  // The form layout and the page both need the row: share one lookup per GET request.
   return memo(env, `form:${id}`, () => loadForm(env, id), { onlyWhenReadOnly: true })
 }
 
-// The public endpoint reads the form on every submission. Keeping it in memory for a few seconds spares
-// D1 a round trip on the hot path. Trade-off: a settings change (form disabled, origins, Turnstile, limits)
-// can take up to FORM_CACHE_TTL_MS to reach every running instance. Missing forms are never cached, so a
-// form you just created works immediately.
+// The public endpoint reads the form on every request. Keeping it in memory for a few seconds spares D1 a
+// round trip on the hot path. Trade-off: a settings change can take up to FORM_CACHE_TTL_MS to reach every
+// running instance. Missing forms are never cached, so a form you just created works immediately.
 const FORM_CACHE_TTL_MS = 10_000
 const formCache = new Map<string, { at: number; form: FormConfig }>()
 
@@ -86,59 +92,142 @@ export async function getFormCached(env: Env, id: string): Promise<FormConfig | 
   return form
 }
 
-export type SubmissionRow = {
-  seq: number
-  id: string
-  form_id: string
-  data: string
-  meta: string
-  created_at: number
+function forget(id: string) {
+  formCache.delete(id) // this instance sees the change at once; others within FORM_CACHE_TTL_MS
 }
 
-export type SubmissionMeta = {
-  country?: string | null
-  device?: string
-  referrer?: string | null
-  user_agent?: string | null
+export type FormSummary = { id: string; name: string; enabled: boolean }
+
+export async function listForms(env: Env): Promise<FormSummary[]> {
+  const res = await env.DB.prepare("SELECT id, name, enabled FROM forms ORDER BY created_at ASC").all<{ id: string; name: string; enabled: number }>()
+  return res.results.map((f) => ({ id: f.id, name: f.name, enabled: f.enabled === 1 }))
 }
 
-export type Submission = {
-  seq: number
-  id: string
-  form_id: string
-  data: Record<string, unknown>
-  meta: SubmissionMeta
-  created_at: number
+export type FormOverview = FormSummary & {
+  description: string
+  total: number
+  last7: number
+  prev7: number
+  last_at: number | null
+  webhook: boolean
+  enforced: boolean
 }
 
-export function parseSubmission(row: SubmissionRow): Submission {
-  return {
-    ...row,
-    data: safeJsonParse<Record<string, unknown>>(row.data, {}),
-    meta: safeJsonParse<SubmissionMeta>(row.meta, {}),
-  }
+/** Every form with its submission counts, for the forms overview. One query. */
+export async function listFormsWithStats(env: Env): Promise<FormOverview[]> {
+  const now = Date.now()
+  const week = 7 * 86_400_000
+  const res = await env.DB.prepare(
+    `SELECT f.id, f.name, f.description, f.enabled, f.webhook_enabled, f.schema_enforced,
+       COUNT(s.seq) AS total,
+       COALESCE(SUM(s.created_at >= ?1), 0) AS last7,
+       COALESCE(SUM(s.created_at >= ?2 AND s.created_at < ?1), 0) AS prev7,
+       MAX(s.created_at) AS last_at
+     FROM forms f LEFT JOIN submissions s ON s.form_id = f.id
+     GROUP BY f.id ORDER BY f.created_at ASC`
+  )
+    .bind(now - week, now - 2 * week)
+    .all<{ id: string; name: string; description: string; enabled: number; webhook_enabled: number; schema_enforced: number; total: number; last7: number; prev7: number; last_at: number | null }>()
+  return res.results.map((f) => ({
+    id: f.id,
+    name: f.name,
+    description: f.description,
+    enabled: f.enabled === 1,
+    webhook: f.webhook_enabled === 1,
+    enforced: f.schema_enforced === 1,
+    total: f.total,
+    last7: f.last7,
+    prev7: f.prev7,
+    last_at: f.last_at,
+  }))
 }
 
-/** Public shape returned by the API and webhooks. */
-export function publicSubmission(s: Submission) {
-  return {
-    id: s.id,
-    seq: s.seq,
-    form_id: s.form_id,
-    created_at: new Date(s.created_at).toISOString(),
-    data: s.data,
-    meta: s.meta,
-  }
+/** Ids that would collide with dashboard paths if they were ever routed at the same level. */
+export const RESERVED_FORM_IDS = new Set(["new", "keys", "blocked-ips", "settings", "api", "f", "login", "logout", "setup"])
+
+export async function createForm(env: Env, id: string, name: string): Promise<"created" | "exists"> {
+  const now = Date.now()
+  const res = await env.DB.prepare("INSERT OR IGNORE INTO forms (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)")
+    .bind(id, name, now, now)
+    .run()
+  return res.meta.changes > 0 ? "created" : "exists"
 }
 
-export const RESERVED_FORM_IDS = new Set(["keys", "blocked-ips", "new", "settings", "api", "f", "login", "logout", "setup"])
+export async function deleteForm(env: Env, id: string): Promise<boolean> {
+  // Child rows go with it (ON DELETE CASCADE). Blocks keep their informational form_id.
+  const res = await env.DB.prepare("DELETE FROM forms WHERE id = ?").bind(id).run()
+  forget(id)
+  return res.meta.changes > 0
+}
 
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
+export async function updateGeneral(env: Env, id: string, s: GeneralSettings): Promise<boolean> {
+  const res = await env.DB.prepare(
+    "UPDATE forms SET name = ?, description = ?, enabled = ?, redirect_url = ?, retention_days = ?, updated_at = ? WHERE id = ?"
+  )
+    .bind(s.name, s.description, s.enabled ? 1 : 0, s.redirect_url, s.retention_days, Date.now(), id)
+    .run()
+  forget(id)
+  return res.meta.changes > 0
+}
+
+export async function updateProtection(env: Env, id: string, s: ProtectionSettings): Promise<boolean> {
+  const res = await env.DB.prepare(
+    `UPDATE forms SET allowed_origins = ?, honeypot_field = ?, rate_limit_per_min = ?, global_limit_per_min = ?,
+       turnstile_enabled = ?, turnstile_site_key = ?, turnstile_secret = COALESCE(?, turnstile_secret),
+       honeypot_block_after = ?, honeypot_block_hours = ?, turnstile_block_after = ?, turnstile_block_hours = ?,
+       updated_at = ? WHERE id = ?`
+  )
+    .bind(
+      JSON.stringify(s.allowed_origins),
+      s.honeypot_field,
+      s.rate_limit_per_min,
+      s.global_limit_per_min,
+      s.turnstile_enabled ? 1 : 0,
+      s.turnstile_site_key,
+      s.turnstile_secret ?? null,
+      s.honeypot_block_after,
+      s.honeypot_block_hours,
+      s.turnstile_block_after,
+      s.turnstile_block_hours,
+      Date.now(),
+      id
+    )
+    .run()
+  forget(id)
+  return res.meta.changes > 0
+}
+
+export async function updateSchema(env: Env, id: string, fields: FieldDef[], mode: UnknownFieldsMode, enforced: boolean): Promise<boolean> {
+  const res = await env.DB.prepare("UPDATE forms SET fields = ?, unknown_fields = ?, schema_enforced = ?, updated_at = ? WHERE id = ?")
+    .bind(JSON.stringify(fields), mode, enforced ? 1 : 0, Date.now(), id)
+    .run()
+  forget(id)
+  return res.meta.changes > 0
+}
+
+export type WebhookSettings = { enabled: boolean; url: string | null; headers: Record<string, string>; secret: string }
+
+export async function updateWebhook(env: Env, id: string, s: WebhookSettings): Promise<boolean> {
+  const res = await env.DB.prepare(
+    "UPDATE forms SET webhook_enabled = ?, webhook_url = ?, webhook_secret = ?, webhook_headers = ?, updated_at = ? WHERE id = ?"
+  )
+    .bind(s.enabled ? 1 : 0, s.url, s.secret, JSON.stringify(s.headers), Date.now(), id)
+    .run()
+  forget(id)
+  return res.meta.changes > 0
+}
+
+export async function setWebhookSecret(env: Env, id: string, secret: string): Promise<void> {
+  await env.DB.prepare("UPDATE forms SET webhook_secret = ?, updated_at = ? WHERE id = ?").bind(secret, Date.now(), id).run()
+  forget(id)
+}
+
+export type EmailFormSettings = { enabled: boolean; to: string[]; reply_to_field: string }
+
+export async function updateEmail(env: Env, id: string, s: EmailFormSettings): Promise<boolean> {
+  const res = await env.DB.prepare("UPDATE forms SET email_enabled = ?, email_to = ?, email_reply_to_field = ?, updated_at = ? WHERE id = ?")
+    .bind(s.enabled ? 1 : 0, JSON.stringify(s.to), s.reply_to_field, Date.now(), id)
+    .run()
+  forget(id)
+  return res.meta.changes > 0
 }

@@ -9,24 +9,24 @@ forward them to a webhook, or let your own apps pull only the entries they haven
 </p>
 
 <p align="center">
-<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/momardia54/formbucket"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/momardia54/FormBucket"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
 </p>
 
-![Analytics](assets/screenshots/analytics.jpg)
+![Analytics of a contact form](docs/screenshots/analytics.jpg)
 
-> **Status: pre-1.0 (0.3.1).** It works and is documented, but the public API may still change and we haven't tested every way of installing it yet. What is left before 1.0.0 is in the [Roadmap](website/src/content/docs/more/roadmap.md).
+> **Status: pre-1.0 (0.4.0).** It works and is documented, but the public API can still change between 0.x versions. What is left before 1.0.0 is in the [Roadmap](Roadmap.md).
 
 ## Why FormBucket
 
-You want a place to send form submissions without running a server, paying per submission or handing your visitors' data to a third party. FormBucket lives in your own Cloudflare account, fits in the free plan and needs no database setup: it creates and upgrades its own tables the first time it runs.
+You want somewhere to send form submissions without running a server, paying per submission or handing your visitors' data to a third party. FormBucket lives in your own Cloudflare account, fits in the free plan and needs no database setup: it creates and upgrades its own tables the first time it runs.
 
-It also goes further than a mailbox for your forms. It tells you how many people saw a form and how many finished it, it lets your apps read new entries with a cursor that is stored on the server, and it has bot protection built in.
+It also does more than store entries. It tells you how many people saw a form and how many finished it, lets your apps read new entries with a cursor kept on the server, and has bot protection built in.
 
 ## Features
 
-### One endpoint per form
+### Forms and submissions
 
-Create a form in the dashboard and you get `POST /f/<form-id>`. It accepts a normal HTML form post, JSON, urlencoded or multipart bodies, so it works from a static site, `fetch`, cURL or another server. Any field name works and nothing has to be declared first.
+Every form gets its own endpoint, `POST /f/<form-id>`. It accepts a normal HTML form post, JSON, urlencoded or multipart bodies, so it works from a static site, `fetch`, cURL or another server. Any field name works and nothing has to be declared first.
 
 ```html
 <form action="https://your-worker.workers.dev/f/contact" method="POST">
@@ -36,18 +36,24 @@ Create a form in the dashboard and you get `POST /f/<form-id>`. It accepts a nor
 </form>
 ```
 
+The dashboard starts with an overview of all your forms. Each form has a header with its status and endpoint and one tab per job. Submissions are paged and searched on the server, open in a detail panel you can link to, and export to CSV or JSON. The **Connect** tab generates the HTML, JavaScript and cURL code for your fields and sends a test submission from the dashboard.
+
+![All forms](docs/screenshots/forms.jpg)
+
+![Submissions of a form](docs/screenshots/submissions.jpg)
+
 ### A schema when you want one
 
-A new form accepts everything. When you're ready, describe your fields (type, required, min and max, pattern, choices, custom messages) and decide what happens to unknown fields. Nothing is rejected until you turn on **Enforce this schema**, and a built-in tester shows what would be rejected before you do. There is also a button that suggests fields from the submissions you already have.
+A new form accepts everything. When you're ready, describe your fields (type, required, length or value limits, a pattern, choices, a custom message) and decide what happens to fields you didn't list. Nothing is rejected until you switch on **Reject submissions that don't match**, and a tester shows what would be rejected before you do. FormBucket can also propose the fields it finds in your latest submissions.
 
-![Field schema with opt-in enforcement](assets/screenshots/fields-enforce.jpg)
+![Fields of a form](docs/screenshots/fields.jpg)
 
 ### Pull API with cursors
 
-This is the part we like most. Your apps (n8n, a cron job, a reporting script) can ask "what is new since I last looked" without keeping track of anything themselves. Each named consumer has a cursor stored on the server.
+Your apps (n8n, a cron job, a reporting script) can ask "what is new since I last looked" without keeping track of anything themselves. Each named consumer has a cursor stored on the server.
 
 ```bash
-# get the entries after this consumer's cursor
+# the entries after this consumer's cursor
 curl -H "Authorization: Bearer $KEY" \
   "https://your-worker.workers.dev/api/v1/forms/contact/consumers/n8n-crm/pull?limit=100"
 
@@ -57,53 +63,48 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
   "https://your-worker.workers.dev/api/v1/forms/contact/consumers/n8n-crm/ack"
 ```
 
-- Pulling doesn't move the cursor. If your app crashes before it acknowledges, the next pull gives the same entries, so nothing gets lost. Use `?ack=true` to pull and acknowledge in one call when that is good enough.
-- `?wait=25` holds the request open and answers as soon as a new submission arrives (long polling).
-- You can move a cursor back to replay old entries: from the start, from the latest entry, from a specific number, or just the last N.
-- Cursors keep working when submissions are deleted, so nothing is skipped or repeated.
-- The dashboard shows every consumer with its unread count and last pull, and lets you replay, skip ahead or delete it.
-- Keys can read data and manage cursors, but they can't change or delete submissions, forms or settings.
+- Pulling doesn't move the cursor. If your app crashes before it acknowledges, the next pull returns the same entries, so nothing is lost. `?ack=true` pulls and acknowledges in one call.
+- `?wait=25` holds the request open and answers as soon as a submission arrives (long polling).
+- A cursor can move back to replay entries: from the start, to a given position, or just the last N. `expect` makes acknowledging and resetting compare-and-set, so two workers sharing a consumer can't overwrite each other.
+- Keys are *read and consume* or *read only*, for all forms or one. No key can change or delete submissions, forms or settings.
 
-![Pull API consumers](assets/screenshots/api-consumers.jpg)
+![Consumers of a form](docs/screenshots/api-consumers.jpg)
+
+### Email and webhooks
+
+Each form can email every submission to up to 5 people as an HTML table, through your own SMTP account (Gmail, Fastmail, Resend, Brevo, Mailgun, SES). Set the mail server once on the **Email** page, then switch it on per form. Failed sends retry like webhooks and are logged with *Send again*. A form can also post each submission, signed, to a webhook URL. See [Email notifications](docs/email.md) and [Webhooks](docs/webhooks.md).
 
 ### Analytics without cookies
 
-Add the tracking snippet and you get views, form starts, submissions and conversion, plus a funnel, the countries, sites and devices your visitors come from, and which fields get rejected and why. Click a field to see its fill rate and its most common values. There are no cookies and visitor IPs are never stored: only two daily-rotating salted hashes are, and the raw address is kept only for IPs you block, so you can undo it.
+Add the tracking snippet to get views, form starts, submissions and conversion, a funnel, the countries, websites and devices your visitors come from, and which fields fail validation and why. Pick the last 7 days to 12 months, all time or any range of dates. Click a field for its fill rate and most common values. There are no cookies, and visitor IP addresses are never stored.
 
-![Where visitors drop off and what gets rejected](assets/screenshots/analytics-breakdown.jpg)
-
-Every card has a **View all** panel that you can search. Views from scripts and crawlers are ignored, and each visitor is counted once per 30 minutes, so the numbers stay close to real people.
+![Funnel, failed validation and breakdowns](docs/screenshots/analytics-breakdown.jpg)
 
 ### Signed webhooks
 
-Send each submission to another service as JSON with an HMAC signature. Every delivery is logged, and failed ones are retried automatically up to six times with a growing delay, driven by a cron trigger. You can resend one by hand and send a test payload from the dashboard. Webhook addresses that point at private or loopback networks, or back at FormBucket itself, are refused.
+Each accepted submission is sent as JSON with an HMAC signature. Deliveries are logged, failed ones are retried automatically for about nine hours, and you can send one again or send a test event from the dashboard. Addresses on private networks, and FormBucket itself, are refused.
 
-![Webhook delivery log](assets/screenshots/webhook-deliveries.jpg)
+![Webhook deliveries](docs/screenshots/webhook-deliveries.jpg)
 
 ### Bot protection and blocking
 
-- A honeypot field that quietly accepts and discards what bots submit.
-- **Cloudflare Turnstile**, set per form. A failed check returns `403`, and if your secret is wrong or Cloudflare is down the visitor isn't blamed.
-- Per-visitor and per-form rate limits, an allowed origins list and an on/off switch for each form.
-- **Automatic blocking:** block a visitor after a number of honeypot hits or failed Turnstile checks, for a few hours, days or forever.
-- A **Blocked IPs** page where you can add IPv4, IPv6 or ranges by hand, search the list and unblock with one click. Blocked requests are refused without touching the database.
+- A honeypot field that quietly accepts and discards what bots send.
+- **Cloudflare Turnstile**, per form. A failed check is refused; a wrong secret or a Cloudflare outage is never blamed on the visitor.
+- Allowed websites, a per-visitor and a whole-form rate limit, and an on/off switch per form.
+- **Automatic blocking** after repeated honeypot hits or failed Turnstile checks, and a **Blocked IPs** page for addresses and ranges. Blocked requests are refused without touching the database.
 
-### The dashboard
-
-A submissions table with a detail view, CSV and JSON export, light and dark themes, and a copy-paste **Integration** tab for each form. You sign in with a username and password that you set as Worker secrets, so there is no user table to manage.
-
-![Submissions](assets/screenshots/submissions.jpg)
+![Protection settings](docs/screenshots/protection.jpg)
 
 ### Security and running it
 
-Server-side sessions that are revoked on logout or password change, login throttling, a strict Content-Security-Policy and a request size cap. The database tables are created and upgraded by the Worker itself, so a deploy from the Cloudflare dashboard needs no commands. Details are in [Security](website/src/content/docs/more/security.md).
+Server-side sessions that end on sign-out or a password change, login throttling, a strict Content-Security-Policy and a request size limit. Optional data retention deletes old submissions automatically. The Worker migrates its own database, refuses a database that belongs to another app, and shows its version and install id in Settings. Details are in [Security](docs/security.md).
 
-What FormBucket leaves out on purpose: sending email, file uploads and multiple users.
+What FormBucket leaves out on purpose: file uploads and multiple users.
 
 ## Quick start
 
-1. **Deploy:** click **Deploy to Cloudflare** above. It creates the Worker and a D1 database named `<worker-name>-db`. If you install more than one copy in an account, give each Worker a different name.
-2. **Sign in:** open your Worker's address. Until you add the admin login as runtime secrets, the login page shows what is missing and how to add it.
+1. **Deploy:** select **Deploy to Cloudflare** above. It creates the Worker and a D1 database named `<worker-name>-db`. If you install more than one copy in an account, give each Worker a different name.
+2. **Sign in:** open your Worker's address. Until you add the admin login as secrets, the sign-in page shows what is missing and how to add it.
 
    | Name | Type | Required |
    |---|---|---|
@@ -112,7 +113,7 @@ What FormBucket leaves out on purpose: sending email, file uploads and multiple 
    | `SESSION_SECRET` | secret | recommended |
    | `DB_SUFFIX` | *build* variable | optional (custom database name) |
 
-3. **Create a form and send data:**
+3. **Create a form**, then send a test submission from its **Connect** tab, or:
 
    ```bash
    curl -X POST https://<your-worker>/f/contact \
@@ -120,31 +121,29 @@ What FormBucket leaves out on purpose: sending email, file uploads and multiple 
      -d '{"name":"Ada","email":"ada@example.com"}'
    ```
 
-   Open **Submissions** in the dashboard and it is there.
-
 ## Documentation
 
-The full documentation is in [`website/`](website), with one page per topic, built with Starlight. Start with the [Quickstart](website/src/content/docs/getting-started/quickstart.md).
+The guides are in [`docs/`](docs) and read fine on GitHub. The documentation website, with getting started, deployment, configuration, upgrading and the architecture, is a separate repository: [FormBucket-docs](https://github.com/momardia54/FormBucket-docs). It copies the guides from here.
 
 | | |
 |---|---|
-| **Getting started** | [Quickstart](website/src/content/docs/getting-started/quickstart.md) · [Deploy](website/src/content/docs/getting-started/deploy.md) · [Configuration](website/src/content/docs/getting-started/configuration.md) · [Updating](website/src/content/docs/getting-started/updating.md) |
-| **Guides** | [Sending data](website/src/content/docs/guides/sending-data.md) · [Schema](website/src/content/docs/guides/schema.md) · [Spam protection](website/src/content/docs/guides/spam-protection.md) · [Analytics](website/src/content/docs/guides/analytics.md) · [Webhooks](website/src/content/docs/guides/webhooks.md) · [Pull API](website/src/content/docs/guides/pull-api.md) · [Dashboard](website/src/content/docs/guides/dashboard.md) |
-| **Reference** | [API endpoints](website/src/content/docs/reference/api-endpoints.md) · [Limits](website/src/content/docs/reference/limits.md) |
-| **More** | [Security](website/src/content/docs/more/security.md) · [Architecture](website/src/content/docs/more/architecture.md) · [Troubleshooting](website/src/content/docs/more/troubleshooting.md) · [Development](website/src/content/docs/more/development.md) · [Roadmap to 1.0](website/src/content/docs/more/roadmap.md) |
-
-What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+| **Guides** | [Sending data](docs/sending-data.md) · [Schema and validation](docs/schema.md) · [Spam protection](docs/spam-protection.md) · [Analytics](docs/analytics.md) · [Webhooks](docs/webhooks.md) · [Pull API](docs/pull-api.md) · [The dashboard](docs/dashboard.md) |
+| **Reference** | [API endpoints](docs/api.md) · [Limits](docs/limits.md) · [Troubleshooting](docs/troubleshooting.md) |
+| **Project** | [Security](docs/security.md) · [Reporting a vulnerability](SECURITY.md) · [Road to 1.0.0](Roadmap.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) |
 
 ## Development
+
+Requires Node 22.
 
 ```bash
 cp .dev.vars.example .dev.vars   # set ADMIN_USERNAME / ADMIN_PASSWORD
 npm install
-npm run dev                      # local D1 + Vite on :5173
-npm test                         # unit tests
+npm run dev                      # local D1 and Vite on :5173
+npm run check                    # typecheck and unit tests
+npm run test:e2e                 # end-to-end tests against a local Worker
 ```
 
-Running the docs site, editing pages and deploying it separately from the app: [Documentation site](website/src/content/docs/more/docs-site.md). Docs are part of every change: update the matching page (and the changelog) in the same commit.
+Work happens on `develop`; `main` is what the Deploy button installs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

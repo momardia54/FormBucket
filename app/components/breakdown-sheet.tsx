@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import { useFetcher } from "react-router"
 import { Loader2, Search } from "lucide-react"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "#/components/ui/sheet"
-import { Input } from "#/components/ui/input"
-import { Button } from "#/components/ui/button"
-import { Badge } from "#/components/ui/badge"
-import { codeLabel } from "#/components/field-insights-sheet"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "~/components/ui/sheet"
+import { Input } from "~/components/ui/input"
+import { Button } from "~/components/ui/button"
+import { Badge } from "~/components/ui/badge"
+import { countryLabel, deviceLabel, rejectionLabel } from "~/lib/labels"
 import type { BreakdownKind, DimensionRow, RejectionRow } from "~/server/analytics.server"
 
 type Page = { kind: BreakdownKind; offset: number; hasMore: boolean; rows: (DimensionRow | RejectionRow)[] }
@@ -14,21 +14,21 @@ const TITLES: Record<BreakdownKind, string> = {
   countries: "Countries",
   sites: "Sites",
   devices: "Devices",
-  rejections: "What gets rejected",
+  rejections: "Rejected fields",
 }
 
 /** Searchable, paged "View all" list for one analytics card. */
 export function BreakdownSheet({
   formId,
   kind,
-  range,
+  period,
   showViews,
   onClose,
   onSelectField,
 }: {
   formId: string
   kind: BreakdownKind | null
-  range: number
+  period: { query: string; label: string }
   showViews: boolean
   onClose: () => void
   onSelectField: (field: string) => void
@@ -43,7 +43,7 @@ export function BreakdownSheet({
 
   const load = (offset: number, query: string) => {
     if (!kind) return
-    fetcher.load(`/forms/${formId}/analytics/${kind}?range=${range}&offset=${offset}&q=${encodeURIComponent(query)}`)
+    fetcher.load(`/forms/${formId}/analytics/${kind}?${period.query}&offset=${offset}&q=${encodeURIComponent(query)}`)
   }
 
   // Reset whenever a different list is opened.
@@ -54,7 +54,7 @@ export function BreakdownSheet({
     setLoaded(false)
     if (kind) load(0, "")
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, range, formId])
+  }, [kind, period.query, formId])
 
   // Debounced search restarts from the first page.
   const firstRun = useRef(true)
@@ -88,7 +88,7 @@ export function BreakdownSheet({
       <SheetContent className="flex w-full flex-col overflow-hidden sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{kind ? TITLES[kind] : ""}</SheetTitle>
-          <SheetDescription>Last {range} days</SheetDescription>
+          <SheetDescription>{period.label}</SheetDescription>
         </SheetHeader>
 
         <div className="relative px-4">
@@ -115,12 +115,12 @@ export function BreakdownSheet({
                     <span className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="truncate font-mono">{r.field}</span>
-                        <Badge variant="warning">{codeLabel(r.code)}</Badge>
+                        <Badge variant="warning">{rejectionLabel(r.code)}</Badge>
                       </span>
                       <span className="text-muted-foreground tabular-nums">{r.count}</span>
                     </span>
                     <span className="mt-1 block h-1.5 rounded-full bg-muted">
-                      <span className="block h-1.5 rounded-full bg-[var(--chart-1)]" style={{ width: `${(r.count / rejectionMax) * 100}%` }} />
+                      <span className="block h-1.5 rounded-full bg-[var(--chart-2)]" style={{ width: `${(r.count / rejectionMax) * 100}%` }} />
                     </span>
                   </button>
                 </li>
@@ -131,14 +131,13 @@ export function BreakdownSheet({
               {dimensionRows.map((r) => (
                 <li key={r.name} className="text-sm">
                   <div className="flex justify-between gap-2">
-                    <span className={kind === "devices" ? "truncate capitalize" : "truncate"}>{r.name}</span>
+                    <span className="truncate">{kind === "countries" ? countryLabel(r.name) : kind === "devices" ? deviceLabel(r.name) : r.name}</span>
                     <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {showViews ? `${r.view} ${r.view === 1 ? "view" : "views"} · ` : ""}
-                      {r.submit} sent
+                      {r.submit} submitted{showViews ? ` · ${r.view} ${r.view === 1 ? "view" : "views"}` : ""}
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 rounded-full bg-muted">
-                    <div className="h-1.5 rounded-full bg-[var(--chart-2)]" style={{ width: `${(r.submit / max) * 100}%` }} />
+                    <div className="h-1.5 rounded-full bg-[var(--chart-1)]" style={{ width: `${(r.submit / max) * 100}%` }} />
                   </div>
                 </li>
               ))}

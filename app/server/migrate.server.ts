@@ -53,6 +53,24 @@ async function apply(db: D1Database, migration: Migration): Promise<void> {
   await db.prepare("INSERT OR IGNORE INTO d1_migrations (name) VALUES (?)").bind(migration.name).run()
 }
 
+/** Tables Wrangler, D1 and SQLite create on their own. They say nothing about which app owns a database. */
+const SYSTEM_TABLE = /^(d1_migrations|_cf_.*|sqlite_.*)$/
+
+/**
+ * Refuses to migrate a database that already belongs to another app: none of our migrations is recorded, but it
+ * holds tables, and none of them is ours. Binding the wrong database would otherwise add FormBucket's tables
+ * to it. Returns the reason, or null when the database is empty or already FormBucket's.
+ */
+export function foreignDatabaseReason(applied: number, tables: string[]): string | null {
+  if (applied > 0) return null
+  const user = tables.filter((t) => !SYSTEM_TABLE.test(t))
+  if (user.length === 0 || user.includes("forms")) return null
+  const shown = user.slice(0, 5).join(", ") + (user.length > 5 ? ", ..." : "")
+  return `The database bound as DB already contains tables from another app (${shown}). FormBucket will not change it. Bind an empty database, or the one FormBucket created.`
+}
+
+export class ForeignDatabaseError extends Error {}
+
 let ready: Promise<void> | null = null
 
 /** Cheap after the first call in an isolate. Safe to call on every request. */
@@ -65,6 +83,11 @@ export function ensureMigrated(db: D1Database, migrations: Migration[]): Promise
         )
         .run()
       const done = await appliedNames(db)
+      const tables = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
+      // Count only our own migration names: another app's Wrangler migrations live in the same table.
+      const ours = migrations.filter((m) => done.has(m.name)).length
+      const foreign = foreignDatabaseReason(ours, tables.results.map((t) => t.name))
+      if (foreign) throw new ForeignDatabaseError(foreign)
       for (const migration of [...migrations].sort((a, b) => a.name.localeCompare(b.name))) {
         if (!done.has(migration.name)) await apply(db, migration)
       }
@@ -89,12 +112,16 @@ export function migrationFailureResponse(request: Request, error: unknown): Resp
   }
   const escaped = message.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)
   return new Response(
-    `<!doctype html><meta charset="utf-8"><title>Database upgrade failed</title>
+    `<!doctype html><meta charset="utf-8"><title>FormBucket database problem</title>
 <body style="font-family:system-ui;max-width:560px;margin:15vh auto;padding:0 20px;line-height:1.5">
-<h1>Database upgrade failed</h1>
+${
+      error instanceof ForeignDatabaseError
+        ? `<h1>This is not FormBucket's database</h1><p>${escaped}</p>`
+        : `<h1>Database upgrade failed</h1>
 <p>FormBucket could not update its database automatically. As a fallback, run this once from the project folder (use your Worker's name):</p>
-<pre style="background:#eee;padding:12px;border-radius:8px">npx wrangler d1 migrations apply &lt;worker-name&gt;-db --remote</pre>
-<p>Details: <code>${escaped}</code></p></body>`,
+<pre style="background:#eee;padding:12px;border-radius:8px;white-space:pre-wrap">npx wrangler d1 migrations apply &lt;worker-name&gt;-db --remote</pre>
+<p>Details: <code>${escaped}</code></p>`
+    }</body>`,
     { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
   )
 }

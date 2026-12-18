@@ -2,36 +2,23 @@ import { useEffect, useState } from "react"
 import { useFetcher } from "react-router"
 import { formatDistanceToNow } from "date-fns"
 import { Loader2 } from "lucide-react"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "#/components/ui/sheet"
-import { Badge } from "#/components/ui/badge"
-import { Button } from "#/components/ui/button"
-import { FIELD_TYPE_LABELS } from "#/lib/schema"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "~/components/ui/sheet"
+import { Badge } from "~/components/ui/badge"
+import { Button } from "~/components/ui/button"
+import { FIELD_TYPE_LABELS } from "~/lib/schema"
+import { fieldTitle, rejectionLabel } from "~/lib/labels"
 import type { FieldInsights } from "~/server/analytics.server"
 
-const CODE_LABELS: Record<string, string> = {
-  required: "Missing (required)",
-  invalid_format: "Wrong format",
-  invalid_type: "Wrong type",
-  invalid_option: "Not an allowed choice",
-  too_short: "Too short",
-  too_long: "Too long",
-  too_small: "Below minimum",
-  too_large: "Above maximum",
-  pattern: "Pattern mismatch",
-  unknown_field: "Not in the schema",
-  file_not_supported: "File upload",
-}
-export const codeLabel = (code: string) => CODE_LABELS[code] ?? code
 
 export function FieldInsightsSheet({
   formId,
   field,
-  range = 30,
+  period = { query: "range=30", label: "Last 30 days" },
   onClose,
 }: {
   formId: string
   field: string | null
-  range?: number
+  period?: { query: string; label: string }
   onClose: () => void
 }) {
   const fetcher = useFetcher<{ insights: FieldInsights }>()
@@ -40,9 +27,9 @@ export function FieldInsightsSheet({
   useEffect(() => setShowAll(false), [field])
 
   useEffect(() => {
-    if (field) fetcher.load(`/forms/${formId}/fields/${encodeURIComponent(field)}?range=${range}`)
+    if (field) fetcher.load(`/forms/${formId}/fields/${encodeURIComponent(field)}?${period.query}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field, formId, range])
+  }, [field, formId, period.query])
 
   const data = fetcher.data?.insights
   const ready = data && data.name === field
@@ -53,9 +40,9 @@ export function FieldInsightsSheet({
     <Sheet open={field !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle className="font-mono">{field}</SheetTitle>
+          <SheetTitle>{field ? fieldTitle(field) : ""}</SheetTitle>
           <SheetDescription>
-            Last {range} days
+            <span className="font-mono">{field}</span> · {period.label}
             {ready && data.def ? ` · ${FIELD_TYPE_LABELS[data.def.type]}${data.def.required ? " · required" : ""}` : ""}
           </SheetDescription>
         </SheetHeader>
@@ -68,7 +55,7 @@ export function FieldInsightsSheet({
           <div className="space-y-6 px-4 pb-6">
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Filled</p>
+                <p className="text-xs text-muted-foreground">Fill rate</p>
                 <p className="text-lg font-semibold">{fill}%</p>
               </div>
               <div className="rounded-lg border p-3">
@@ -76,7 +63,7 @@ export function FieldInsightsSheet({
                 <p className="text-lg font-semibold">{data.filled}</p>
               </div>
               <div className="rounded-lg border p-3">
-                <p className="text-xs text-muted-foreground">Distinct</p>
+                <p className="text-xs text-muted-foreground">Different values</p>
                 <p className="text-lg font-semibold">{data.distinct}</p>
               </div>
             </div>
@@ -105,7 +92,7 @@ export function FieldInsightsSheet({
                         <span className="text-muted-foreground tabular-nums">{t.count}</span>
                       </div>
                       <div className="mt-1 h-1.5 rounded-full bg-muted">
-                        <div className="h-1.5 rounded-full bg-[var(--chart-2)]" style={{ width: `${(t.count / maxTop) * 100}%` }} />
+                        <div className="h-1.5 rounded-full bg-[var(--chart-1)]" style={{ width: `${(t.count / maxTop) * 100}%` }} />
                       </div>
                     </li>
                   ))}
@@ -121,14 +108,14 @@ export function FieldInsightsSheet({
             </section>
 
             <section className="space-y-2">
-              <h4 className="text-sm font-medium">Why submissions were rejected</h4>
+              <h4 className="text-sm font-medium">Rejected because</h4>
               {data.rejections.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No rejections for this field.</p>
+                <p className="text-sm text-muted-foreground">Nothing was rejected because of this field.</p>
               ) : (
                 <ul className="space-y-1">
                   {data.rejections.map((r) => (
                     <li key={r.code} className="flex items-center justify-between text-sm">
-                      <Badge variant="warning">{codeLabel(r.code)}</Badge>
+                      <Badge variant="warning">{rejectionLabel(r.code)}</Badge>
                       <span className="text-muted-foreground tabular-nums">{r.count}</span>
                     </li>
                   ))}

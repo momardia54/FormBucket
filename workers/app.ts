@@ -1,9 +1,8 @@
 import { createRequestHandler } from "react-router"
 import { handleApi } from "../app/server/api.server"
-import { handleBeacon, handleSubmit, trackerScript } from "../app/server/ingest.server"
-import { pruneOldData } from "../app/server/analytics.server"
-import { processDueDeliveries } from "../app/server/webhook.server"
-import { pruneExpiredBlocks } from "../app/server/blocks.server"
+import { handleSubmit } from "../app/server/public/submit.server"
+import { handleBeacon, trackerScript } from "../app/server/public/beacon.server"
+import { runScheduled } from "../app/server/cron.server"
 import { withDashboardHeaders } from "../app/server/headers.server"
 import { initRequestCache } from "../app/server/request-cache.server"
 import { ensureMigrated, migrationFailureResponse, type Migration } from "../app/server/migrate.server"
@@ -24,15 +23,24 @@ declare module "react-router" {
   }
 }
 
-const requestHandler = createRequestHandler(
-  () => import("virtual:react-router/server-build"),
-  import.meta.env.MODE
-)
+const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE)
+
+/** Public routes. Everything else is the dashboard. `/api/forms/:id/submissions` is the FormZero-compatible alias. */
+const SUBMIT = /^\/(?:f|api\/forms)\/([^/]+?)(?:\/submissions)?\/?$/
+const BEACON = /^\/f\/([^/]+)\/(view|start)$/
+const TRACKER = /^\/f\/([^/]+)\/track\.js$/
+
+function decode(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+}
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url)
-    const path = url.pathname
+    const path = new URL(request.url).pathname
 
     try {
       await ensureMigrated(env.DB, migrations)
@@ -40,18 +48,20 @@ export default {
       return migrationFailureResponse(request, error)
     }
 
-    // Public form endpoints (POST /f/:id, tracking beacons, tracker script).
-    // Alias /api/forms/:id/submissions keeps parity with FormZero endpoints.
-    const submit = path.match(/^\/(?:f|api\/forms)\/([^/]+?)(?:\/submissions)?\/?$/)
-    if (submit) return handleSubmit(request, env, ctx, decodeURIComponent(submit[1]))
-
-    const beacon = path.match(/^\/f\/([^/]+)\/(view|start)$/)
-    if (beacon) return handleBeacon(request, env, ctx, decodeURIComponent(beacon[1]), beacon[2] as "view" | "start")
-
-    const script = path.match(/^\/f\/([^/]+)\/track\.js$/)
-    if (script) return trackerScript(request, decodeURIComponent(script[1]))
-
-    if (path.startsWith("/api/v1/") || path === "/api/v1") return handleApi(request, env)
+    let m: RegExpMatchArray | null
+    if ((m = path.match(SUBMIT))) {
+      const id = decode(m[1])
+      if (id !== null) return handleSubmit(request, env, ctx, id)
+    }
+    if ((m = path.match(BEACON))) {
+      const id = decode(m[1])
+      if (id !== null) return handleBeacon(request, env, ctx, id, m[2] as "view" | "start")
+    }
+    if ((m = path.match(TRACKER))) {
+      const id = decode(m[1])
+      if (id !== null) return trackerScript(request, id)
+    }
+    if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApi(request, env, ctx)
 
     const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     // A per-request copy of env: it is the key of the request-scoped cache (see request-cache.server.ts).
@@ -62,11 +72,6 @@ export default {
   },
 
   async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(processDueDeliveries(env))
-    // Prune once an hour.
-    if (new Date().getUTCMinutes() === 0) {
-      ctx.waitUntil(pruneOldData(env))
-      ctx.waitUntil(pruneExpiredBlocks(env))
-    }
+    await runScheduled(env, ctx)
   },
 } satisfies ExportedHandler<Env>

@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead. Include status codes or error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a form with ...
+        2. POST ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in a form's Settings tab under "About this install".
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Deploy to Cloudflare button
+        - Workers Builds (connected repository)
+        - Wrangler from the command line
+        - Local development
+  - type: input
+    id: browser
+    attributes:
+      label: Browser (for dashboard problems)
+      placeholder: Firefox 140 on macOS

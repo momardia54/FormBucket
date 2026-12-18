@@ -1,4 +1,4 @@
-import { blockTargetFor, cidrContains, parseCidr, parseIp, type Cidr } from "#/lib/ip"
+import { blockTargetFor, cidrContains, parseCidr, parseIp, type Cidr } from "~/lib/ip"
 import { newId } from "./util.server"
 
 export type BlockReason = "manual" | "honeypot" | "turnstile"

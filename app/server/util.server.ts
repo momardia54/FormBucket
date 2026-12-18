@@ -29,30 +29,21 @@ export function safeEqual(a: string, b: string): boolean {
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
 
+/** Uniform over the alphabet: bytes of 252 and above are skipped, so `b % 36` has no bias. */
 export function randomString(length: number): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length))
   let out = ""
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length]
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < 252 && out.length < length) out += ALPHABET[b % ALPHABET.length]
+    }
+  }
   return out
 }
 
-/** Time-sortable id: 8 chars of base36 timestamp + random suffix. */
+/** Time-sortable id: 9 chars of base36 timestamp + random suffix. */
 export function newId(prefix: string): string {
   const time = Date.now().toString(36).padStart(9, "0")
   return `${prefix}_${time}${randomString(12)}`
-}
-
-export function base64url(bytes: Uint8Array | string): string {
-  const arr = typeof bytes === "string" ? encoder.encode(bytes) : bytes
-  let s = ""
-  for (const b of arr) s += String.fromCharCode(b)
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-}
-
-export function fromBase64url(s: string): string {
-  const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)
-  const bin = atob(padded)
-  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
 }
 
 export function json(body: unknown, init: ResponseInit & { headers?: HeadersInit } = {}): Response {
@@ -70,8 +61,14 @@ export function safeJsonParse<T>(text: string | null | undefined, fallback: T): 
   }
 }
 
+/**
+ * The visitor's address. Cloudflare always sets CF-Connecting-IP in production. X-Forwarded-For is only a
+ * fallback for local tools, and only its first entry counts (later entries are added by proxies).
+ */
 export function clientIp(request: Request): string {
-  return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "0.0.0.0"
+  const cf = request.headers.get("cf-connecting-ip")?.trim()
+  if (cf) return cf
+  return request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "0.0.0.0"
 }
 
 /** Secret used for hashing/signing. Falls back to the admin password. */
