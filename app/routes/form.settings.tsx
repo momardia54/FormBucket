@@ -17,12 +17,13 @@ import { parseGeneralSettings, RETENTION_CHOICES } from "~/lib/form-settings"
 import { failed, formInput, ok, requireForm } from "~/server/dashboard.server"
 import { deleteForm, updateGeneral } from "~/server/forms.server"
 import { installInfo } from "~/server/meta.server"
+import { getSite, listSites } from "~/server/sites.server"
 
 export const meta: Route.MetaFunction = () => [{ title: "Settings | FormBucket" }]
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const env = context.cloudflare.env
-  const [form, install] = await Promise.all([requireForm(request, env, params.formId), installInfo(env)])
+  const [form, install, sites] = await Promise.all([requireForm(request, env, params.formId), installInfo(env), listSites(env)])
   return {
     id: form.id,
     saved: {
@@ -31,7 +32,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       enabled: form.enabled,
       redirect_url: form.redirect_url ?? "",
       retention_days: String(form.retention_days),
+      site_id: form.site_id,
     },
+    sites: sites.map((s) => ({ id: s.id, name: s.name, domain: s.domain })),
     install,
   }
 }
@@ -44,20 +47,22 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   if (input.intent === "delete") {
     if (input.confirm !== form.name) return failed("Type the form name exactly to confirm.")
     await deleteForm(env, form.id)
-    return redirect("/forms")
+    return redirect(`/sites/${form.site_id}`)
   }
   if (input.intent !== "save") return failed("Unknown action")
 
   const parsed = parseGeneralSettings(input)
   if (!parsed.ok) return failed("Some settings need fixing.", 400, parsed.errors)
-  await updateGeneral(env, form.id, parsed.values)
+  const siteId = input.site_id ?? form.site_id
+  if (siteId !== form.site_id && !(await getSite(env, siteId))) return failed("Some settings need fixing.", 400, { site_id: "Choose one of your websites." })
+  await updateGeneral(env, form.id, parsed.values, siteId)
   return ok("Settings saved")
 }
 
 const retentionLabel = (d: number) => (d === 0 ? "Keep forever" : d % 365 === 0 ? `${d / 365} year${d === 365 ? "" : "s"}` : `${d} days`)
 
 export default function SettingsPage() {
-  const { id, saved, install } = useLoaderData<typeof loader>()
+  const { id, saved, sites, install } = useLoaderData<typeof loader>()
   const save = useFetcher<typeof action>()
   const remove = useFetcher<typeof action>()
   const { draft, set, reset, dirty } = useDraft(saved)
@@ -87,6 +92,19 @@ export default function SettingsPage() {
             >
               <Switch checked={draft.enabled} onCheckedChange={(v) => set("enabled", v)} aria-label="Accept submissions" />
             </SwitchRow>
+        </Section>
+
+        <Section title="Website" description="Which website this form belongs to. The sidebar groups forms by website.">
+          <Field id="site_id" label="Website" hint="The endpoint and all data stay the same. Emails sent from now on use the new website's mail server." error={errors.site_id}>
+            <NativeSelect id="site_id" name="site_id" value={draft.site_id} onChange={(e) => set("site_id", e.target.value)}>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.domain ? ` (${s.domain})` : ""}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
         </Section>
 
         <Section title="After submitting" description="Where a browser goes after a plain HTML form post. Requests sent with fetch get a JSON answer instead.">

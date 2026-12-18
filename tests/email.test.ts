@@ -315,3 +315,17 @@ test("SMTP: a server that never answers times out", async () => {
   assert.ok(!r.ok && /No answer/.test(r.error))
   assert.ok(Date.now() - started < 3000)
 })
+
+// ---- per-website mail server and field selection in payloads
+
+import { buildPayload } from "../app/server/webhook.server.ts"
+
+test("webhook payload: selection filters submission.data only", () => {
+  const sub = { seq: 1, id: "sub_1", form_id: "f", created_at: 1, data: { email: "a@b.co", message: "hi" }, meta: { country: "US" } } as never
+  const all = buildPayload({ id: "f", name: "F" }, sub)
+  const some = buildPayload({ id: "f", name: "F" }, sub, "submission.created", ["email"])
+  assert.deepEqual(Object.keys(all.submission.data), ["email", "message"])
+  assert.deepEqual(Object.keys(some.submission.data), ["email"])
+  assert.equal(some.submission.id, "sub_1")
+  assert.deepEqual(some.submission.meta, all.submission.meta)
+})

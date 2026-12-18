@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { useFetcher } from "react-router"
+import { useFetcher, useLocation } from "react-router"
 import { Loader2 } from "lucide-react"
 import { Button } from "~/components/ui/button"
 import { Input } from "~/components/ui/input"
@@ -7,8 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from "~/components/field"
 import { slugify } from "~/lib/form-settings"
 
-/** Creates a form through the action of the forms overview, which redirects to the new form. */
-export function NewFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** Creates a form in a website through the action of its overview, which redirects to the new form. */
+export function NewFormDialog({ open, onOpenChange, siteId }: { open: boolean; onOpenChange: (open: boolean) => void; siteId: string }) {
   const fetcher = useFetcher<{ ok: false; error: string }>()
   const [name, setName] = useState("")
   const busy = fetcher.state !== "idle"
@@ -18,6 +18,13 @@ export function NewFormDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     if (!open) setName("")
   }, [open])
 
+  // The dialog lives in the sidebar, which stays mounted when the action redirects to the new page: close it then.
+  const { pathname } = useLocation()
+  useEffect(() => {
+    onOpenChange(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
@@ -25,7 +32,7 @@ export function NewFormDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <DialogTitle>New form</DialogTitle>
           <DialogDescription>Each form gets its own endpoint and keeps its submissions separate.</DialogDescription>
         </DialogHeader>
-        <fetcher.Form method="post" action="/forms" id="new-form" className="grid gap-4">
+        <fetcher.Form method="post" action={`/sites/${siteId}`} id="new-form" className="grid gap-4">
           <input type="hidden" name="intent" value="create" />
           <Field
             id="new-form-name"

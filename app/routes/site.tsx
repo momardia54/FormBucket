@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { Link, redirect, useLoaderData } from "react-router"
+import { Link, data, redirect, useLoaderData } from "react-router"
 import { formatDistanceToNow } from "date-fns"
 import { ArrowRight, Inbox, Plus, Webhook } from "lucide-react"
-import type { Route } from "./+types/forms"
+import type { Route } from "./+types/site"
 import { Page, PageTitle, TopBar } from "~/components/page-header"
 import { NewFormDialog } from "~/components/new-form-dialog"
 import { Button } from "~/components/ui/button"
@@ -14,18 +14,23 @@ import { plural } from "~/lib/labels"
 import { requireAuth } from "~/server/auth.server"
 import { failed, formInput } from "~/server/dashboard.server"
 import { createForm, listFormsWithStats, RESERVED_FORM_IDS } from "~/server/forms.server"
+import { siteCookieHeader } from "~/server/site-cookie.server"
+import { getSite } from "~/server/sites.server"
 
-export const meta: Route.MetaFunction = () => [{ title: "Forms | FormBucket" }]
+export const meta: Route.MetaFunction = ({ data }) => [{ title: `${data?.site.name ?? "Forms"} | FormBucket` }]
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, request, params }: Route.LoaderArgs) {
   const env = context.cloudflare.env
-  const [, forms] = await Promise.all([requireAuth(request, env), listFormsWithStats(env)])
-  return { forms }
+  const [, site, forms] = await Promise.all([requireAuth(request, env), getSite(env, params.siteId), listFormsWithStats(env, params.siteId)])
+  if (!site) throw new Response("Website not found", { status: 404 })
+  const cookie = siteCookieHeader(request, site.id)
+  return data({ site: { id: site.id, name: site.name, domain: site.domain }, forms }, cookie ? { headers: { "Set-Cookie": cookie } } : undefined)
 }
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action({ request, context, params }: Route.ActionArgs) {
   const env = context.cloudflare.env
-  await requireAuth(request, env)
+  const [, site] = await Promise.all([requireAuth(request, env), getSite(env, params.siteId)])
+  if (!site) return failed("This website no longer exists.", 404)
   const input = await formInput(request)
   if (input.intent !== "create") return failed("Unknown action")
 
@@ -34,7 +39,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const id = slugify(name)
   if (!FORM_ID_RE.test(id)) return failed("The name needs at least one letter or number.")
   if (RESERVED_FORM_IDS.has(id)) return failed(`"${id}" is reserved. Pick another name.`)
-  if ((await createForm(env, id, name)) === "exists") return failed(`A form with the id "${id}" already exists. Pick another name.`)
+  if ((await createForm(env, id, name, site.id)) === "exists") return failed(`A form with the id "${id}" already exists. Pick another name.`)
   return redirect(`/forms/${id}/connect`)
 }
 
@@ -50,16 +55,16 @@ function Trend({ now, before }: { now: number; before: number }) {
 }
 
 export default function FormsOverview() {
-  const { forms } = useLoaderData<typeof loader>()
+  const { site, forms } = useLoaderData<typeof loader>()
   const [creating, setCreating] = useState(false)
 
   return (
     <>
-      <TopBar crumbs={[{ label: "Forms" }]} />
+      <TopBar crumbs={[{ label: site.name }, { label: "Forms" }]} />
       <Page wide>
         <PageTitle
-          title="Forms"
-          description="Every form has its own endpoint. Point an HTML form or a script at it and the submissions show up here."
+          title={site.name}
+          description={<>{site.domain && <span className="font-mono">{site.domain}. </span>}Every form has its own endpoint. Point an HTML form or a script at it and the submissions show up here.</>}
           actions={
             forms.length > 0 && (
               <Button onClick={() => setCreating(true)}>
@@ -122,7 +127,7 @@ export default function FormsOverview() {
           </div>
         )}
       </Page>
-      <NewFormDialog open={creating} onOpenChange={setCreating} />
+      <NewFormDialog open={creating} onOpenChange={setCreating} siteId={site.id} />
     </>
   )
 }

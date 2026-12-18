@@ -47,6 +47,8 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 - Cursors only move forward on `ack`. Use `reset` to move them back or jump ahead (see [Moving a cursor](#moving-a-cursor)).
 - Cursors are monotonic across deletes, so nothing is skipped or repeated when submissions are removed.
 - A page holds at most `limit` entries (1-500, default 100) and stops growing past about 5 MB of submission data, so a page of large submissions can be shorter; `has_more` is then `true`. A page always holds at least one entry.
+- The pull API (and the CSV/JSON export) always returns every field of a submission; the *Fields to include* choice only affects [webhooks](webhooks.md#fields-to-include) and [email](email.md#fields-to-include).
+- Form objects returned by `/forms` and `/forms/:id` carry `site_id` (the website the form belongs to).
 - The dashboard's **Pull API** tab shows every consumer, its unread count and last pull, with *Replay all*, *Mark all as read* and *Delete*.
 
 Response:

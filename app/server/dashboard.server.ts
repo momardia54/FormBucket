@@ -1,6 +1,8 @@
 // Helpers shared by the dashboard routes.
 import { data } from "react-router"
 import { requireAuth } from "./auth.server"
+import { validateSelection } from "../lib/field-selection"
+import type { Validated } from "../lib/email-config"
 import { getForm, type FormConfig } from "./forms.server"
 
 /**
@@ -25,3 +27,21 @@ export type ActionResult = { ok: true; message?: string; [key: string]: unknown 
 
 export const ok = (message?: string, extra: Record<string, unknown> = {}) => ({ ok: true as const, message, ...extra })
 export const failed = (error: string, status = 400, errors?: Record<string, string>) => data({ ok: false as const, error, errors }, { status })
+
+/**
+ * The "Fields to include" choice of a webhook or email save. Without enforced fields the dashboard offers no
+ * choice, so the stored one (`current`) is kept. "Only these" needs at least one field.
+ */
+export function fieldsFromInput(input: Record<string, string>, form: FormConfig, current: string[] | null): Validated<string[] | null> {
+  if (!form.schema_enforced || form.fields.length === 0 || input.fields_mode === undefined) return { ok: true, value: current }
+  if (input.fields_mode !== "only") return { ok: true, value: null }
+  let list: unknown = []
+  try {
+    list = JSON.parse(input.fields ?? "[]")
+  } catch {
+    // treated as empty below
+  }
+  const names = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []
+  if (names.length === 0) return { ok: false, errors: { fields: "Tick at least one field, or choose All fields." } }
+  return validateSelection(names, form.fields.map((f) => f.name))
+}

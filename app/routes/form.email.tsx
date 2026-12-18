@@ -4,6 +4,8 @@ import { Loader2, RotateCw, Send, TriangleAlert } from "lucide-react"
 import type { Route } from "./+types/form.email"
 import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
+import { choiceFrom, FieldSelector } from "~/components/field-selector"
+import { effectiveSelection } from "~/lib/field-selection"
 import { SaveBar } from "~/components/save-bar"
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert"
 import { Badge } from "~/components/ui/badge"
@@ -18,8 +20,9 @@ import { useDraft } from "~/hooks/use-draft"
 import { MAX_RECIPIENTS, validateFormEmail } from "~/lib/email-config"
 import { DELIVERY_STATUS_LABELS } from "~/lib/labels"
 import { cn } from "~/lib/utils"
-import { failed, formInput, ok, requireForm } from "~/server/dashboard.server"
-import { emailConfigured, getEmailSettings, listEmailDeliveries, resendEmail, sendFormTestEmail, type EmailDeliveryStatus } from "~/server/email.server"
+import { fieldsFromInput, failed, formInput, ok, requireForm } from "~/server/dashboard.server"
+import { emailConfigured, listEmailDeliveries, resendEmail, sendFormTestEmail, type EmailDeliveryStatus } from "~/server/email.server"
+import { getSite, getSiteEmailSettings } from "~/server/sites.server"
 import { updateEmail } from "~/server/forms.server"
 import { MAX_ATTEMPTS } from "~/server/webhook.server"
 
@@ -32,12 +35,16 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const form = await requireForm(request, env, params.formId)
   const status = new URL(request.url).searchParams.get("status") as EmailDeliveryStatus | null
   const filter = status && STATUSES.includes(status) ? status : null
-  const [settings, deliveries] = await Promise.all([getEmailSettings(env), listEmailDeliveries(env, form.id, filter)])
+  const [settings, site, deliveries] = await Promise.all([getSiteEmailSettings(env, form.site_id), getSite(env, form.site_id), listEmailDeliveries(env, form.id, filter)])
   return {
-    serverReady: emailConfigured(settings),
+    formId: form.id,
+    site: { id: form.site_id, name: site?.name ?? form.site_id },
+    fieldNames: form.fields.map((f) => f.name),
+    enforced: form.schema_enforced,
+    serverReady: settings ? emailConfigured(settings) : false,
     emailFields: form.fields.filter((f) => f.type === "email").map((f) => f.name),
     hasSchema: form.fields.length > 0,
-    saved: { enabled: form.email_enabled, to: form.email_to.join("\n"), reply_to_field: form.email_reply_to_field },
+    saved: { enabled: form.email_enabled, to: form.email_to.join("\n"), reply_to_field: form.email_reply_to_field, fields: choiceFrom(effectiveSelection(form, form.email_fields)) },
     deliveries,
     filter,
     maxAttempts: MAX_ATTEMPTS,
@@ -54,8 +61,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     case "save": {
       const result = validateFormEmail({ enabled: input.enabled === "true", to: input.to ?? "", reply_to_field: input.reply_to_field ?? "" })
       if (!result.ok) return failed("Some settings need fixing.", 400, result.errors)
-      if (result.value.enabled && !emailConfigured(await getEmailSettings(env))) return failed("Set up the mail server first.", 400, { enabled: "Set up the mail server on the Email page first." })
-      await updateEmail(env, form.id, result.value)
+      if (result.value.enabled && !emailConfigured((await getSiteEmailSettings(env, form.site_id)) ?? { host: "", port: 0, from_address: "" })) return failed("Set up the mail server first.", 400, { enabled: "Set up this website's mail server first." })
+      const fields = fieldsFromInput(input, form, form.email_fields)
+      if (!fields.ok) return failed("Some settings need fixing.", 400, fields.errors)
+      await updateEmail(env, form.id, { ...result.value, fields: fields.value })
       return ok(result.value.enabled ? "Email saved. New submissions are sent to the recipients." : "Email saved")
     }
     case "test": {
@@ -71,7 +80,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 const statusVariant = { success: "success", pending: "warning", failed: "destructive" } as const
 
 export default function FormEmailPage() {
-  const { serverReady, emailFields, hasSchema, saved, deliveries, filter, maxAttempts } = useLoaderData<typeof loader>()
+  const { formId, site, fieldNames, enforced, serverReady, emailFields, hasSchema, saved, deliveries, filter, maxAttempts } = useLoaderData<typeof loader>()
   const [params] = useSearchParams()
   const save = useFetcher<typeof action>()
   const test = useFetcher<typeof action>()
@@ -99,7 +108,7 @@ export default function FormEmailPage() {
           <AlertTitle>The mail server is not set up</AlertTitle>
           <AlertDescription>
             <span>
-              Add it on the <Link to="/email" className="underline underline-offset-4">Email page</Link> before you switch this on.
+              {site.name} sends from its own mail server. Add it in the <Link to={`/sites/${site.id}/settings`} className="underline underline-offset-4">settings of {site.name}</Link> before you switch this on.
             </span>
           </AlertDescription>
         </Alert>
@@ -130,6 +139,7 @@ export default function FormEmailPage() {
               <Input id="reply_to_field" name="reply_to_field" value={draft.reply_to_field} onChange={(e) => set("reply_to_field", e.target.value)} placeholder="email" />
             )}
           </Field>
+          <FieldSelector formId={formId} fieldNames={fieldNames} enforced={enforced} value={draft.fields} onChange={(v) => set("fields", v)} error={errors.fields} noun="email" />
           <div>
             <Button type="button" variant="outline" disabled={testing || !serverReady || !saved.to || dirty} onClick={() => test.submit({ intent: "test" }, { method: "post" })} title={dirty ? "Save your changes first" : undefined}>
               {testing ? <Loader2 className="animate-spin" /> : <Send />} Send a test email

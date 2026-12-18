@@ -37,6 +37,21 @@ Configure it on the **Webhook** tab: switch on *Send webhooks*, set the URL, add
 
 Your endpoint must answer with any `2xx` within 10 seconds. Redirects are not followed and count as failures. Custom headers cannot override `Content-Type`, `Host`, `Content-Length`, `User-Agent` or any `X-FormBucket-*` header.
 
+## Fields to include
+
+On the **Webhook** tab, *Fields to include* chooses what `submission.data` contains.
+
+| Choice | Result |
+|---|---|
+| **All fields** (default) | Every field of the submission. |
+| **Only these** | One checkbox per field of the schema; only the checked fields are sent. At least one must be selected. |
+
+- Offered only while the form's fields are enforced (*Fields → Reject submissions that don't match*). Otherwise everything is sent.
+- Only `submission.data` is filtered. `meta`, the ids, `created_at` and the signature scheme are unchanged.
+- Fields kept by the *keep unknown fields* mode are left out with *Only these*. Selected fields missing from a submission are skipped; a field later removed from the schema drops out of the selection.
+- The selection is applied when the delivery is created, so retries and *Send again* resend the same content. The test event uses it too.
+- It does not affect the dashboard, exports or the [pull API](pull-api.md), which always return all fields.
+
 ## Verifying the signature
 
 The secret (`whsec_…`) is created the first time you save the webhook and shown on the Webhook page. Verify against the **raw** body, before parsing JSON.

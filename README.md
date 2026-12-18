@@ -36,7 +36,7 @@ Every form gets its own endpoint, `POST /f/<form-id>`. It accepts a normal HTML 
 </form>
 ```
 
-The dashboard starts with an overview of all your forms. Each form has a header with its status and endpoint and one tab per job. Submissions are paged and searched on the server, open in a detail panel you can link to, and export to CSV or JSON. The **Connect** tab generates the HTML, JavaScript and cURL code for your fields and sends a test submission from the dashboard.
+One install can hold several **websites**, switched from the sidebar, each with its own forms and mail server. The dashboard starts with an overview of the current website's forms. Each form has a header with its status and endpoint and one tab per job. Submissions are paged and searched on the server, open in a detail panel you can link to, and export to CSV or JSON. The **Connect** tab generates the HTML, JavaScript and cURL code for your fields and sends a test submission from the dashboard.
 
 ![All forms](docs/screenshots/forms.jpg)
 
@@ -72,7 +72,7 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 
 ### Email and webhooks
 
-Each form can email every submission to up to 5 people as an HTML table, through your own SMTP account (Gmail, Fastmail, Resend, Brevo, Mailgun, SES). Set the mail server once on the **Email** page, then switch it on per form. Failed sends retry like webhooks and are logged with *Send again*. A form can also post each submission, signed, to a webhook URL. See [Email notifications](docs/email.md) and [Webhooks](docs/webhooks.md).
+Each form can email every submission to up to 5 people as an HTML table, through your own SMTP account (Gmail, Fastmail, Resend, Brevo, Mailgun, SES). Each website has its own mail server (set under **Website settings**), then you switch email on per form. Group forms into websites with the switcher in the sidebar, and choose which fields go into emails and webhooks. Failed sends retry like webhooks and are logged with *Send again*. A form can also post each submission, signed, to a webhook URL. See [Email notifications](docs/email.md) and [Webhooks](docs/webhooks.md).
 
 ### Analytics without cookies
 
