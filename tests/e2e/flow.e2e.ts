@@ -24,12 +24,16 @@ const received: { headers: Record<string, string | string[] | undefined>; body: 
 let cookie = ""
 
 // A bare SMTP server: greets, accepts everything, keeps what it was sent. No TLS, no login.
-let smtp: TcpServer
+// Two of them: the default website sends through the first, the "Shop" website through the second.
+type Mail = { from: string; rcpt: string[]; data: string }
+const smtpServers: TcpServer[] = []
 let smtpPort = 0
-const mails: { from: string; rcpt: string[]; data: string }[] = []
+let smtpPort2 = 0
+const mails: Mail[] = []
+const mails2: Mail[] = []
 
-function startSmtpSink(): Promise<void> {
-  smtp = createTcpServer((socket) => {
+function startSmtpSink(box: Mail[]): Promise<number> {
+  const smtp = createTcpServer((socket) => {
     let buffer = ""
     let inData = false
     let current = { from: "", rcpt: [] as string[], data: "" }
@@ -43,7 +47,7 @@ function startSmtpSink(): Promise<void> {
           current.data = buffer.slice(0, end)
           buffer = buffer.slice(end + 5)
           inData = false
-          mails.push(current)
+          box.push(current)
           current = { from: "", rcpt: [], data: "" }
           socket.write("250 queued\r\n")
           continue
@@ -63,7 +67,8 @@ function startSmtpSink(): Promise<void> {
     })
     socket.on("error", () => {})
   })
-  return new Promise((r) => smtp.listen(0, "127.0.0.1", () => ((smtpPort = (smtp.address() as { port: number }).port), r())))
+  smtpServers.push(smtp)
+  return new Promise((r) => smtp.listen(0, "127.0.0.1", () => r((smtp.address() as { port: number }).port)))
 }
 
 /** The decoded text of one base64 part of a message. */
@@ -109,6 +114,17 @@ function submit(body: unknown, opts: { ip?: string; headers?: Record<string, str
   })
 }
 
+function submitTo(formId: string, body: unknown, ip = "203.0.113.20") {
+  return fetch(`${BASE}/f/${formId}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": ip, "user-agent": "Mozilla/5.0 e2e" },
+    body: JSON.stringify(body),
+  })
+}
+
+/** The website settings form posts name and mail server together. */
+const siteForm = (extra: Record<string, string>) => ({ intent: "save", name: "Default website", domain: "", host: "", port: "465", security: "tls", username: "", password: "", from_address: "", from_name: "", ...extra })
+
 function api(path: string, key: string, init: RequestInit = {}) {
   return fetch(`${BASE}/api/v1${path}`, { ...init, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...(init.headers ?? {}) } })
 }
@@ -124,7 +140,8 @@ before(async () => {
       res.writeHead(200).end("ok")
     })
   })
-  await startSmtpSink()
+  smtpPort = await startSmtpSink(mails)
+  smtpPort2 = await startSmtpSink(mails2)
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r))
   receiverPort = (receiver.address() as { port: number }).port
 
@@ -139,7 +156,7 @@ before(async () => {
 after(async () => {
   server?.kill()
   receiver?.close()
-  smtp?.close()
+  for (const smtp of smtpServers) smtp.close()
   await sleep(300)
   rmSync(persist, { recursive: true, force: true })
 })
@@ -162,10 +179,10 @@ test("sign in, with throttling of wrong passwords", async () => {
 })
 
 test("create a form and accept anything until a schema is enforced", async () => {
-  const created = await post("/forms", { intent: "create", name: "E2E" })
+  const created = await post("/sites/default", { intent: "create", name: "E2E" })
   assert.equal(created.status, 302)
   assert.equal(created.headers.get("location"), "/forms/e2e/connect")
-  assert.equal((await post("/forms", { intent: "create", name: "e2e" })).status, 400, "duplicate id")
+  assert.equal((await post("/sites/default", { intent: "create", name: "e2e" })).status, 400, "duplicate id")
 
   // No limits, so the many requests below are not throttled.
   const prot = await post("/forms/e2e/protection", {
@@ -257,10 +274,10 @@ test("email notifications: settings, delivery, escaping and the test button", as
   assert.equal(early.status, 400)
 
   // Server settings are validated: port 25 is refused, a blank password is allowed.
-  assert.equal((await post("/email", { intent: "save", host: "localhost", port: "25", security: "none", username: "", password: "", from_address: "forms@example.com", from_name: "" })).status, 400)
-  const saved = await post("/email", { intent: "save", host: "localhost", port: String(smtpPort), security: "none", username: "", password: "s3cret-pass-e2e", from_address: "forms@example.com", from_name: "FormBucket E2E" })
+  assert.equal((await post("/sites/default/settings", siteForm({ host: "localhost", port: "25", security: "none", from_address: "forms@example.com" }))).status, 400)
+  const saved = await post("/sites/default/settings", siteForm({ host: "localhost", port: String(smtpPort), security: "none", password: "s3cret-pass-e2e", from_address: "forms@example.com", from_name: "FormBucket E2E" }))
   assert.equal(saved.status, 200)
-  const emailPage = await page("/email")
+  const emailPage = await page("/sites/default/settings")
   assert.equal(emailPage.status, 200)
   assert.ok(!emailPage.html.includes("s3cret-pass-e2e"), "the password is never sent back")
 
@@ -299,9 +316,137 @@ test("email notifications: settings, delivery, escaping and the test button", as
   assert.equal((await post("/forms/e2e/email", { intent: "test" })).status, 200)
   await waitFor(() => mails.length > 0 || undefined, "the test email")
   assert.deepEqual(mails[0].rcpt, ["owner@example.com"])
-  assert.equal((await post("/email", { intent: "test", to: "other@example.com" })).status, 200)
+  assert.equal((await post("/sites/default/settings", { intent: "test", to: "other@example.com" })).status, 200)
   await waitFor(() => mails.find((m) => m.rcpt[0] === "other@example.com"), "the server test email")
-  assert.equal((await post("/email", { intent: "test", to: "nope" })).status, 400)
+  assert.equal((await post("/sites/default/settings", { intent: "test", to: "nope" })).status, 400)
+})
+
+test("each website sends through its own mail server, and a moved form follows its website", async () => {
+  // Creating a website: validated, then opened. It starts without a mail server.
+  assert.equal((await post("/sites", { intent: "create", name: "Shop", domain: "https://shop.example.com/" })).status, 400, "domain must be a bare host")
+  const made = await post("/sites", { intent: "create", name: "Shop", domain: "shop.example.com" })
+  assert.equal(made.status, 302)
+  assert.equal(made.headers.get("location"), "/sites/shop")
+  const fresh = await page("/sites/shop/settings")
+  assert.equal(fresh.status, 200)
+  assert.ok(!fresh.html.includes('value="localhost"'), "no mail server inherited")
+  assert.equal((await post("/sites/shop/settings", siteForm({ name: "Shop", domain: "shop.example.com" }))).status, 200, "a name alone can be saved")
+  assert.equal((await post("/sites/shop/settings", siteForm({ name: "Shop", domain: "shop.example.com", host: "localhost", port: String(smtpPort2), security: "none", password: "shop-secret-e2e", from_address: "shop@shop.example.com", from_name: "Shop" }))).status, 200)
+
+  // One form in each website.
+  const form = await post("/sites/shop", { intent: "create", name: "Shop Orders" })
+  assert.equal(form.status, 302)
+  assert.equal(form.headers.get("location"), "/forms/shop-orders/connect")
+  assert.equal((await post("/forms/shop-orders/protection", { allowed_origins: "", honeypot_field: "_gotcha", rate_limit_per_min: "0", global_limit_per_min: "0", turnstile_enabled: "false", honeypot_block_after: "2", honeypot_block_hours: "1", turnstile_block_after: "0", turnstile_block_hours: "24" })).status, 200)
+  assert.equal((await post("/forms/shop-orders/email", { intent: "save", enabled: "true", to: "shop-owner@example.com", reply_to_field: "" })).status, 200)
+  assert.match((await page("/forms/shop-orders/email")).html, /Shop/)
+
+  mails.length = 0
+  mails2.length = 0
+  assert.equal((await submitTo("shop-orders", { item: "mug" })).status, 200)
+  assert.equal((await submit({ email: "site-one@example.com" })).status, 200)
+  const shopMail = await waitFor(() => mails2.find((m) => m.rcpt.includes("shop-owner@example.com")), "the email through the second server")
+  assert.equal(shopMail.from, "shop@shop.example.com")
+  const defaultMail = await waitFor(() => mails.find((m) => m.rcpt.includes("owner@example.com")), "the email through the first server")
+  assert.equal(defaultMail.from, "forms@example.com")
+  await sleep(500)
+  assert.ok(!mails.some((m) => m.rcpt.includes("shop-owner@example.com")), "shop mail did not use the first server")
+  assert.ok(!mails2.some((m) => m.rcpt.includes("owner@example.com")), "default mail did not use the second server")
+
+  // Passwords never reach a page.
+  for (const path of ["/sites/default/settings", "/sites/shop/settings", "/sites/shop", "/forms/shop-orders/email", "/forms/e2e/email"]) {
+    const { html } = await page(path)
+    assert.ok(!html.includes("s3cret-pass-e2e") && !html.includes("shop-secret-e2e"), `no password in ${path}`)
+  }
+
+  // A website that still holds forms cannot be deleted; a form cannot move to a website that does not exist.
+  assert.equal((await post("/sites/shop/settings", { intent: "delete" })).status, 409)
+  const general = { intent: "save", name: "Shop Orders", description: "", enabled: "true", redirect_url: "", retention_days: "0" }
+  assert.equal((await post("/forms/shop-orders/settings", { ...general, site_id: "nowhere" })).status, 400)
+
+  // Moving the form: the endpoint stays, the next email uses the other website's server.
+  assert.equal((await post("/forms/shop-orders/settings", { ...general, site_id: "default" })).status, 200)
+  mails.length = 0
+  mails2.length = 0
+  assert.equal((await submitTo("shop-orders", { item: "cup" })).status, 200)
+  const moved = await waitFor(() => mails.find((m) => m.rcpt.includes("shop-owner@example.com")), "the moved form's email through the first server")
+  assert.equal(moved.from, "forms@example.com")
+  await sleep(500)
+  assert.equal(mails2.length, 0, "nothing left on the second server")
+  assert.match((await page("/sites/default")).html, /Shop Orders/)
+  assert.ok(!(await page("/sites/shop")).html.includes("/forms/shop-orders/submissions\""), "the form left the Shop overview")
+})
+
+test("the current website is remembered and the old addresses lead to it", async () => {
+  const first = await fetch(`${BASE}/sites/shop`, { headers: { cookie } })
+  assert.equal(first.status, 200)
+  const set = first.headers.get("set-cookie") ?? ""
+  assert.match(set, /^fb_site=shop;/)
+  assert.match(set, /Path=\//)
+  assert.match(set, /HttpOnly/)
+  assert.match(set, /SameSite=Lax/)
+  assert.match(set, /Max-Age=31536000/)
+  assert.equal((await fetch(`${BASE}/sites/shop`, { headers: { cookie: `${cookie}; fb_site=shop` } })).headers.get("set-cookie"), null, "only set when it changes")
+  assert.equal((await fetch(`${BASE}/sites/nowhere`, { headers: { cookie } })).status, 404)
+
+  const go = async (path: string, site: string | null) => {
+    const r = await fetch(BASE + path, { redirect: "manual", headers: { cookie: site ? `${cookie}; fb_site=${site}` : cookie } })
+    assert.equal(r.status, 302, path)
+    return new URL(r.headers.get("location")!, BASE).pathname
+  }
+  assert.equal(await go("/forms", "shop"), "/sites/shop")
+  assert.equal(await go("/email", "shop"), "/sites/shop/settings")
+  assert.equal(await go("/forms", "gone"), "/sites/default", "an unknown website falls back to the first")
+  assert.equal(await go("/email", null), "/sites/default/settings")
+  assert.equal((await fetch(`${BASE}/email`, { redirect: "manual" })).status, 302, "no session, no dashboard")
+  assert.match((await fetch(`${BASE}/email`, { redirect: "manual" })).headers.get("location") ?? "", /login/)
+})
+
+test("choose which fields a webhook and an email contain", async () => {
+  // e2e has enforced fields (email, age) and keeps unknown ones. Both channels send only "email".
+  const hook = { intent: "save", enabled: "true", url: `http://localhost:${receiverPort}/hook`, headers: "" }
+  assert.equal((await post("/forms/e2e/webhook", { ...hook, fields_mode: "only", fields: "[]" })).status, 400, "Only these needs a field")
+  assert.equal((await post("/forms/e2e/webhook", { ...hook, fields_mode: "only", fields: JSON.stringify(["nope"]) })).status, 400, "unknown field")
+  assert.equal((await post("/forms/e2e/webhook", { ...hook, fields_mode: "only", fields: JSON.stringify(["email"]) })).status, 200)
+  const mail = { intent: "save", enabled: "true", to: "owner@example.com", reply_to_field: "" }
+  assert.equal((await post("/forms/e2e/email", { ...mail, fields_mode: "only", fields: "[]" })).status, 400)
+  assert.equal((await post("/forms/e2e/email", { ...mail, fields_mode: "only", fields: JSON.stringify(["email"]) })).status, 200)
+  const tab = await page("/forms/e2e/webhook")
+  assert.match(tab.html, /Fields to include/)
+  assert.match(tab.html, /Only these/)
+  assert.match((await page("/forms/shop-orders/webhook")).html, /Enforce your fields to choose which ones are sent/)
+
+  received.length = 0
+  mails.length = 0
+  assert.equal((await submit({ email: "pick@example.com", age: 97531, note: "secret-note-xyz" })).status, 200)
+  const hit = await waitFor(() => received.find((r) => r.body.includes("pick@example.com")), "the filtered webhook")
+  assert.deepEqual(JSON.parse(hit.body).submission.data, { email: "pick@example.com" })
+  assert.ok(!hit.body.includes("secret-note-xyz") && !hit.body.includes("97531"))
+  const got = await waitFor(() => mails.find((m) => m.data.includes("Subject:")), "the filtered email")
+  for (const part of [mimePart(got.data, "text/plain"), mimePart(got.data, "text/html")]) {
+    assert.ok(part.includes("pick@example.com"))
+    assert.ok(!part.includes("secret-note-xyz") && !part.includes("97531"), "unselected fields are not in the email")
+  }
+
+  // The pull API still returns every field.
+  const key = (await (await post("/keys", { intent: "create", name: "fieldcheck", form: "e2e", permission: "read" })).text()).match(/fbk_[a-z0-9]{40}/)?.[0]
+  assert.ok(key)
+  const pulled = await (await api("/forms/e2e/submissions?after=0&limit=500", key)).json()
+  const row = pulled.data.find((s: { data: { email?: string } }) => s.data.email === "pick@example.com")
+  assert.deepEqual(row.data, { email: "pick@example.com", age: 97531, note: "secret-note-xyz" })
+
+  // "All fields" sends everything again.
+  assert.equal((await post("/forms/e2e/webhook", { ...hook, fields_mode: "all", fields: "[]" })).status, 200)
+  received.length = 0
+  assert.equal((await submit({ email: "all@example.com", age: 24680 })).status, 200)
+  const full = await waitFor(() => received.find((r) => r.body.includes("all@example.com")), "the unfiltered webhook")
+  assert.equal(JSON.parse(full.body).submission.data.age, 24680)
+})
+
+test("an empty website can be deleted, one with forms cannot", async () => {
+  assert.equal((await post("/sites/shop/settings", { intent: "delete" })).status, 302)
+  assert.equal((await page("/sites/shop")).status, 404)
+  assert.equal((await post("/sites/default/settings", { intent: "delete" })).status, 409, "it still holds forms")
 })
 
 test("pull API: consumers, ack, replay, compare-and-set, permissions", async () => {

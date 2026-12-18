@@ -107,6 +107,7 @@ function formJson(f: FormConfig) {
   return {
     id: f.id,
     name: f.name,
+    site_id: f.site_id,
     enabled: f.enabled,
     schema_enforced: f.schema_enforced,
     unknown_fields: f.unknown_fields,
@@ -188,16 +189,17 @@ export async function handleApi(request: Request, env: Env, ctx: ExecutionContex
 
 async function listFormsResponse(env: Env, key: AuthenticatedKey): Promise<Response> {
   const rows = await env.DB.prepare(
-    `SELECT f.id, f.name, f.enabled, f.schema_enforced, f.fields, f.unknown_fields, f.created_at,
+    `SELECT f.id, f.name, f.site_id, f.enabled, f.schema_enforced, f.fields, f.unknown_fields, f.created_at,
        (SELECT COUNT(*) FROM submissions s WHERE s.form_id = f.id) AS submissions
      FROM forms f WHERE (?1 IS NULL OR f.id = ?1) ORDER BY f.created_at ASC`
   )
     .bind(key.form_id)
-    .all<{ id: string; name: string; enabled: number; schema_enforced: number; fields: string; unknown_fields: string; created_at: number; submissions: number }>()
+    .all<{ id: string; name: string; site_id: string; enabled: number; schema_enforced: number; fields: string; unknown_fields: string; created_at: number; submissions: number }>()
   return reply({
     data: rows.results.map((f) => ({
       id: f.id,
       name: f.name,
+      site_id: f.site_id,
       enabled: f.enabled === 1,
       schema_enforced: f.schema_enforced === 1,
       unknown_fields: f.unknown_fields,

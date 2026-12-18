@@ -17,4 +17,6 @@ Consumer names: letters, numbers, `_`, `-`, `.`, up to 64 characters.
 
 A *consume* key can call everything; a *read* key only the rows marked *read*.
 
+Form objects include `site_id`, the id of the [website](dashboard.md#websites) the form belongs to. Submissions always contain every field, whatever the form's webhook and email *Fields to include* say.
+
 Errors use one shape: `{ "error": { "code": "…", "message": "…" } }` with `401 unauthorized`, `403 forbidden` (key limited to another form) / `insufficient_permission` (read key), `404 form_not_found` / `consumer_not_found` / `not_found`, `400 invalid_cursor` / `invalid_since` / `invalid_consumer` / `invalid_reset` / `invalid_back` / `invalid_expect`, `405 method_not_allowed`, `409 cursor_conflict` (the `expect` value did not match).

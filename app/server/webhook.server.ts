@@ -1,3 +1,4 @@
+import { effectiveSelection, pickFields } from "../lib/field-selection"
 import { getForm, type FormConfig } from "./forms.server"
 import { publicSubmission, type Submission } from "./submissions.server"
 import { hmacHex, newId, randomString } from "./util.server"
@@ -9,8 +10,9 @@ const REQUEST_TIMEOUT_MS = 10_000
 
 export const newWebhookSecret = () => `whsec_${randomString(32)}`
 
-export function buildPayload(form: Pick<FormConfig, "id" | "name">, submission: Submission, event = "submission.created") {
-  return { event, form: { id: form.id, name: form.name }, submission: publicSubmission(submission) }
+export function buildPayload(form: Pick<FormConfig, "id" | "name">, submission: Submission, event = "submission.created", selection: string[] | null = null) {
+  const pub = publicSubmission(submission)
+  return { event, form: { id: form.id, name: form.name }, submission: selection ? { ...pub, data: pickFields(pub.data, selection) } : pub }
 }
 
 /** `sha256=` + HMAC-SHA256(secret, `${timestamp}.${body}`). Part of the public contract. */
@@ -54,7 +56,7 @@ export function deliveryInsert(env: Env, form: FormConfig, submission: Submissio
   const stmt = env.DB.prepare(
     `INSERT INTO webhook_deliveries (id, form_id, submission_id, event, url, payload, status, attempts, next_attempt_at, created_at, updated_at)
      VALUES (?, ?, ?, 'submission.created', ?, ?, 'pending', 0, ?, ?, ?)`
-  ).bind(id, form.id, submission.id, form.webhook_url, JSON.stringify(buildPayload(form, submission)), now, now, now)
+  ).bind(id, form.id, submission.id, form.webhook_url, JSON.stringify(buildPayload(form, submission, "submission.created", effectiveSelection(form, form.webhook_fields))), now, now, now)
   return { id, stmt }
 }
 
@@ -128,7 +130,7 @@ export async function sendTestWebhook(env: Env, form: FormConfig): Promise<SendR
     meta: { country: "US", device: "desktop", referrer: "example.com" },
   }
   const id = newId("whd")
-  const body = JSON.stringify(buildPayload(form, sample, "test"))
+  const body = JSON.stringify(buildPayload(form, sample, "test", effectiveSelection(form, form.webhook_fields)))
   const result = await send(form, form.webhook_url, id, "test", body)
   await env.DB.prepare(
     `INSERT INTO webhook_deliveries (id, form_id, submission_id, event, url, payload, status, attempts, response_status, error, created_at, updated_at)

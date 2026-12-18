@@ -5,10 +5,15 @@ export default [
   route("login", "routes/login.tsx"),
   route("logout", "routes/logout.tsx"),
 
+  // /forms and /email (0.4.0 addresses) go to the current website; POST /sites creates one.
+  route("forms", "routes/to-site.tsx", { id: "to-site-forms" }),
+  route("email", "routes/to-site.tsx", { id: "to-site-email" }),
+  route("sites", "routes/to-site.tsx", { id: "to-site-sites" }),
+
   layout("routes/dashboard.tsx", [
-    route("forms", "routes/forms.tsx"),
+    route("sites/:siteId", "routes/site.tsx"),
+    route("sites/:siteId/settings", "routes/site.settings.tsx"),
     route("keys", "routes/keys.tsx"),
-    route("email", "routes/email.tsx"),
     route("blocked-ips", "routes/blocked-ips.tsx"),
 
     route("forms/:formId", "routes/form.tsx", [

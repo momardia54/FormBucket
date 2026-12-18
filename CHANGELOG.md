@@ -2,6 +2,22 @@
 
 All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](https://github.com/momardia54/FormBucket-docs/blob/main/docs/getting-started.md).
 
+## 0.5.0
+
+### Added
+- **Websites.** One install can now serve several websites. A website has a name, an optional domain and its own mail server, and every form belongs to one website. Switch websites with the switcher in the sidebar header, add one with *New website*, and manage it on the *Website settings* page. A form can be moved to another website in its *Settings* tab; its endpoint, submissions and webhook stay the same. A website cannot be deleted while it has forms, nor if it is the only one. API keys and Blocked IPs stay install-wide. See [Websites](docs/dashboard.md#websites).
+- **A mail server per website** (host, port, security, login, sender, test email). A form sends with the mail server of its website. See [Email notifications](docs/email.md).
+- **Choose which fields go to the webhook and to email.** On a form's *Webhook* and *Email* tabs, *Fields to include* sends *All fields* or *Only these*. It is offered while the form's fields are enforced, filters only `submission.data`, and is applied when the delivery is created, so retries resend the same content. The pull API and exports always return every field. See [Webhooks](docs/webhooks.md#fields-to-include) and [Email notifications](docs/email.md#fields-to-include).
+
+### Changed
+- The *Email* page moved into *Website settings*. `/email` and `/forms` redirect to the current website; form addresses (`/forms/<id>/...`) are unchanged.
+- The forms overview is per website, at `/sites/<id>`.
+- Form objects of the pull API gain `site_id` (additive; nothing was removed).
+- The password of a mail server is stored per website and stays write-only.
+
+### Upgrade
+Automatic: migration `0007` runs on the first request after the deploy. Existing forms go to a "Default website", which inherits the mail server set in 0.4.0, so emails keep working. Webhooks and email send all fields until you choose otherwise. The old `email_settings` table is kept but no longer used. No action needed.
+
 ## 0.4.1
 
 ### Fixed

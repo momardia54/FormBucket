@@ -2,11 +2,11 @@
 
 Each form can send an email for every accepted submission: an HTML table of the fields plus the submission's context, with a plain-text copy. Email works next to [webhooks](webhooks.md); you can use either or both.
 
-FormBucket talks SMTP directly from the Worker, so you need an SMTP account at a mail provider. One mail server is set up for the whole install; the recipients are set per form.
+FormBucket talks SMTP directly from the Worker, so you need an SMTP account at a mail provider. Each **website** has its own mail server, so one install can send from several domains; the recipients are set per form. A form uses the mail server of the website it belongs to.
 
 ## Set up the mail server
 
-Open **Email** in the sidebar (`/email`).
+Open **Website settings** for the website (sidebar, or `/sites/<id>/settings`). Its *Mail server* and *Sender* sections hold the fields below. Before 0.5.0 there was one mail server for the whole install on an *Email* page; that server was copied to the "Default website".
 
 | Field | Meaning |
 |---|---|
@@ -41,13 +41,25 @@ Open the form's **Email** tab.
 
 | Setting | Meaning |
 |---|---|
-| **Send email notifications** | The switch. It cannot be turned on until the mail server is set up. |
+| **Send email notifications** | The switch. It cannot be turned on until the website's mail server is set up. The tab links to that website's settings. |
 | **Recipients** | Up to 5 addresses, one per line or separated by commas. |
 | **Reply-To** | Optional. Pick a form field (the fields of your schema that are email addresses), and *Reply* in your mail client answers the visitor. Without a schema, type the field name. If the value of that field in a submission is not a valid address, no Reply-To is set. |
+| **Fields to include** | Which submitted fields go into the email. See below. |
 | **Send a test email** | Sends a sample to the recipients and logs it. |
 | **Deliveries** | The latest 50 emails, filterable by *Delivered*, *Retrying* and *Failed*, with attempts, the server's answer and **Send again**. Test emails are logged but cannot be sent again. |
 
 The panel of each submission shows its email deliveries too, with *Send again*.
+
+Moving a form to another website (form *Settings*) changes which mail server and sender its later emails use.
+
+### Fields to include
+
+| Choice | Result |
+|---|---|
+| **All fields** (default) | Every field of the submission is in the email. |
+| **Only these** | One checkbox per field of the schema; only the checked fields appear in the table. At least one must be selected. |
+
+The choice is offered only while the form's fields are enforced (*Fields → Reject submissions that don't match*). Otherwise everything is sent. Fields kept by the *keep unknown fields* mode are left out with *Only these*. Fields missing from a submission are skipped, and a field later removed from the schema drops out of the selection. The selection is applied when the delivery is created, so retries and *Send again* resend the same content, and the test email uses it too. It only affects email: the dashboard, exports and the [pull API](pull-api.md) always show every field.
 
 ## What the email contains
 
@@ -87,7 +99,7 @@ The mail server settings are read at send time, so fixing a wrong password makes
 
 ### Authentication failed (535)
 
-The username or password is wrong, or the provider wants an app password or API key instead of your normal password (Gmail, Fastmail). Enter the password again on the **Email** page; a blank field keeps the old one. Failed deliveries retry on their own once the settings are fixed, or use *Send again*.
+The username or password is wrong, or the provider wants an app password or API key instead of your normal password (Gmail, Fastmail). Enter the password again in the website's settings; a blank field keeps the old one. Failed deliveries retry on their own once the settings are fixed, or use *Send again*.
 
 ### STARTTLS is not offered
 

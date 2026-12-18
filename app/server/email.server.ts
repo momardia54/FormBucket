@@ -1,5 +1,6 @@
 // Email notifications: settings, delivery rows, sending and retries. Modelled on webhook.server.ts.
-import { isEmailAddress, type EmailSettingsValue } from "~/lib/email-config"
+import { isEmailAddress } from "~/lib/email-config"
+import { effectiveSelection, pickFields } from "../lib/field-selection"
 import type { FormConfig } from "./forms.server"
 import { publicSubmission, type Submission } from "./submissions.server"
 import { MAX_ATTEMPTS, RETRY_DELAYS_MS } from "./webhook.server"
@@ -7,38 +8,11 @@ import { newId, safeJsonParse } from "./util.server"
 import { buildMessage } from "./email/message.server"
 import { emailSubject, renderHtml, renderText, type EmailPayload } from "./email/render.server"
 import { sendViaSmtp } from "./email/smtp.server"
+import { loadSiteEmail, type StoredSiteEmail } from "./sites.server"
 
-export type EmailSettings = Omit<EmailSettingsValue, "password" | "security"> & { security: EmailSettingsValue["security"]; updated_at: number }
-type StoredSettings = EmailSettings & { password: string }
+// The mail server belongs to the form's website (sites table), read at send time.
 
-const DEFAULTS: StoredSettings = { host: "", port: 587, security: "starttls", username: "", password: "", from_address: "", from_name: "", updated_at: 0 }
-
-async function loadSettings(env: Env): Promise<StoredSettings> {
-  const row = await env.DB.prepare("SELECT host, port, security, username, password, from_address, from_name, updated_at FROM email_settings WHERE id = 1").first<StoredSettings>()
-  return row ?? DEFAULTS
-}
-
-/** Settings for the dashboard. The password never leaves the server: only whether one is stored. */
-export async function getEmailSettings(env: Env): Promise<EmailSettings & { has_password: boolean }> {
-  const { password, ...rest } = await loadSettings(env)
-  return { ...rest, has_password: password !== "" }
-}
-
-/** A blank password keeps the stored one. */
-export async function saveEmailSettings(env: Env, s: EmailSettingsValue): Promise<void> {
-  await env.DB.prepare(
-    `INSERT INTO email_settings (id, host, port, security, username, password, from_address, from_name, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET host = excluded.host, port = excluded.port, security = excluded.security,
-       username = excluded.username, from_address = excluded.from_address, from_name = excluded.from_name,
-       updated_at = excluded.updated_at,
-       password = CASE WHEN excluded.password = '' THEN email_settings.password ELSE excluded.password END`
-  )
-    .bind(s.host, s.port, s.security, s.username, s.password, s.from_address, s.from_name, Date.now())
-    .run()
-}
-
-export const emailConfigured = (s: Pick<EmailSettings, "host" | "port" | "from_address">) => Boolean(s.host && s.port && s.from_address)
+export const emailConfigured = (s: { host: string; port: number; from_address: string }) => Boolean(s.host && s.port && s.from_address)
 
 export type EmailSendResult = { ok: boolean; code: number | null; error: string | null }
 
@@ -51,8 +25,8 @@ function ehloName(origin: string): string {
   }
 }
 
-async function deliver(s: StoredSettings, to: string[], payload: EmailPayload): Promise<EmailSendResult> {
-  if (!emailConfigured(s)) return { ok: false, code: null, error: "Mail server not set up" }
+async function deliver(s: StoredSiteEmail | null, to: string[], payload: EmailPayload): Promise<EmailSendResult> {
+  if (!s || !emailConfigured(s)) return { ok: false, code: null, error: "Mail server not set up" }
   const message = buildMessage({
     fromAddress: s.from_address,
     fromName: s.from_name,
@@ -80,13 +54,14 @@ function sampleSubmission(form: Pick<FormConfig, "id" | "fields">): Submission {
   }
 }
 
-const payloadFor = (form: Pick<FormConfig, "id" | "name">, submission: Submission, origin: string, replyToField = ""): EmailPayload => {
+const payloadFor = (form: Pick<FormConfig, "id" | "name">, submission: Submission, origin: string, replyToField = "", selection: string[] | null = null): EmailPayload => {
   const pub = publicSubmission(submission)
+  // Reply-To reads the full data, so it still works when that field is not shown in the email.
   const candidate = replyToField ? pub.data[replyToField] : undefined
   const reply = typeof candidate === "string" ? candidate.trim() : ""
   return {
     form: { id: form.id, name: form.name },
-    submission: { id: pub.id, created_at: pub.created_at, data: pub.data, meta: pub.meta },
+    submission: { id: pub.id, created_at: pub.created_at, data: pickFields(pub.data, selection), meta: pub.meta },
     origin,
     reply_to: reply && isEmailAddress(reply) ? reply : null,
   }
@@ -99,7 +74,7 @@ export function emailDeliveryInsert(env: Env, form: FormConfig, submission: Subm
   const stmt = env.DB.prepare(
     `INSERT INTO email_deliveries (id, form_id, submission_id, event, recipients, payload, status, attempts, next_attempt_at, created_at, updated_at)
      VALUES (?, ?, ?, 'submission.created', ?, ?, 'pending', 0, ?, ?, ?)`
-  ).bind(id, form.id, submission.id, JSON.stringify(form.email_to), JSON.stringify(payloadFor(form, submission, origin, form.email_reply_to_field)), now, now, now)
+  ).bind(id, form.id, submission.id, JSON.stringify(form.email_to), JSON.stringify(payloadFor(form, submission, origin, form.email_reply_to_field, effectiveSelection(form, form.email_fields))), now, now, now)
   return { id, stmt }
 }
 
@@ -114,13 +89,19 @@ export async function attemptEmail(env: Env, deliveryId: string): Promise<void> 
     .run()
   if (claim.meta.changes === 0) return
 
-  const row = await env.DB.prepare("SELECT id, recipients, payload, attempts FROM email_deliveries WHERE id = ?")
+  // One query: the delivery, its form and that form's website (the mail server).
+  const row = await env.DB.prepare(
+    `SELECT d.id, d.recipients, d.payload, d.attempts, s.id AS site_id, s.smtp_host AS host, s.smtp_port AS port, s.smtp_security AS security,
+       s.smtp_username AS username, s.smtp_password AS password, s.from_address, s.from_name
+     FROM email_deliveries d LEFT JOIN forms f ON f.id = d.form_id LEFT JOIN sites s ON s.id = f.site_id WHERE d.id = ?`
+  )
     .bind(deliveryId)
-    .first<{ id: string; recipients: string; payload: string; attempts: number }>()
+    .first<{ id: string; recipients: string; payload: string; attempts: number; site_id: string | null } & StoredSiteEmail>()
   if (!row) return
 
   // Settings are read now, not when the row was written, so fixing the mail server fixes the retries too.
-  const result = await deliver(await loadSettings(env), safeJsonParse<string[]>(row.recipients, []), safeJsonParse<EmailPayload>(row.payload, null as never))
+  const server = row.site_id ? row : null
+  const result = await deliver(server, safeJsonParse<string[]>(row.recipients, []), safeJsonParse<EmailPayload>(row.payload, null as never))
   const attempts = row.attempts + 1
   const done = Date.now()
   if (result.ok) {
@@ -165,19 +146,19 @@ export async function resendEmail(env: Env, formId: string, deliveryId: string):
 }
 
 /** Server page test: one email to one address. Not logged, no retries. */
-export async function sendTestEmail(env: Env, to: string, origin: string): Promise<EmailSendResult> {
+export async function sendTestEmail(env: Env, siteId: string, to: string, origin: string): Promise<EmailSendResult> {
   const address = to.trim()
   if (!isEmailAddress(address)) return { ok: false, code: null, error: "Enter a valid email address" }
   const form = { id: "test", name: "Test email", fields: [] }
-  return deliver(await loadSettings(env), [address], payloadFor(form, sampleSubmission(form), origin))
+  return deliver(await loadSiteEmail(env, siteId), [address], payloadFor(form, sampleSubmission(form), origin))
 }
 
 /** Form test: sent to the form's recipients, once, and logged. */
 export async function sendFormTestEmail(env: Env, form: FormConfig, origin: string): Promise<EmailSendResult> {
   if (form.email_to.length === 0) return { ok: false, code: null, error: "Save at least one recipient first" }
   const sample = sampleSubmission(form)
-  const payload = payloadFor(form, sample, origin, form.email_reply_to_field)
-  const result = await deliver(await loadSettings(env), form.email_to, payload)
+  const payload = payloadFor(form, sample, origin, form.email_reply_to_field, effectiveSelection(form, form.email_fields))
+  const result = await deliver(await loadSiteEmail(env, form.site_id), form.email_to, payload)
   const now = Date.now()
   await env.DB.prepare(
     `INSERT INTO email_deliveries (id, form_id, submission_id, event, recipients, payload, status, attempts, smtp_code, error, created_at, updated_at)

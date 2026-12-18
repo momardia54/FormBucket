@@ -1,9 +1,12 @@
-import { useState } from "react"
-import { NavLink, useFetcher, useLocation, useParams } from "react-router"
+import { useEffect, useState } from "react"
+import { Link, NavLink, useFetcher, useLocation, useParams } from "react-router"
 import { useTheme } from "next-themes"
-import { ChevronsUpDown, FileText, KeyRound, LayoutGrid, LogOut, Mail, Monitor, Moon, Plus, ShieldBan, Sun } from "lucide-react"
+import { Check, ChevronsUpDown, FileText, Globe, KeyRound, LayoutGrid, LogOut, Monitor, Moon, Plus, Settings, ShieldBan, Sun } from "lucide-react"
 import type { FormSummary } from "~/server/forms.server"
 import { NewFormDialog } from "~/components/new-form-dialog"
+import { NewSiteDialog } from "~/components/new-site-dialog"
+import { resolveCurrentSite } from "~/lib/current-site"
+import type { SiteWithCount } from "~/server/sites.server"
 import {
   Sidebar,
   SidebarContent,
@@ -44,28 +47,62 @@ function NavItem({ to, icon: Icon, label, active, muted }: { to: string; icon: R
   )
 }
 
-export function AppSidebar({ forms, username }: { forms: FormSummary[]; username: string }) {
-  const { formId } = useParams()
+export function AppSidebar({ forms, sites, siteCookie, username }: { forms: FormSummary[]; sites: SiteWithCount[]; siteCookie: string | null; username: string }) {
+  const { formId, siteId } = useParams()
   const { pathname } = useLocation()
   const logout = useFetcher()
   const { theme, setTheme } = useTheme()
-  const { isMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const [creating, setCreating] = useState(false)
+  const [creatingSite, setCreatingSite] = useState(false)
+
+  // The current website comes from the page when it has one; on API keys and Blocked IPs the last one visited stays.
+  const [last, setLast] = useState<string | null>(null)
+  const pageSiteId = formId ? forms.find((f) => f.id === formId)?.site_id : siteId
+  const pageSite = sites.find((s) => s.id === pageSiteId)?.id ?? null
+  useEffect(() => {
+    if (pageSite) setLast(pageSite)
+  }, [pageSite])
+  const site = resolveCurrentSite(sites, forms, { formId, siteId, last, cookie: siteCookie })
+  const siteForms = forms.filter((f) => f.site_id === site?.id)
+  const base = site ? `/sites/${site.id}` : "/sites"
 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="All forms">
-              <NavLink to="/forms">
-                <img src="/favicon.svg" alt="" className="size-8 shrink-0 rounded-lg" />
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-semibold">FormBucket</span>
-                  <span className="truncate text-xs text-muted-foreground">Form backend</span>
-                </span>
-              </NavLink>
-            </SidebarMenuButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent" tooltip="Switch website">
+                  <img src="/favicon.svg" alt="" className="size-8 shrink-0 rounded-lg" />
+                  <span className="grid flex-1 text-left leading-tight">
+                    <span className="truncate font-semibold">{site?.name ?? "FormBucket"}</span>
+                    <span className="truncate text-xs text-muted-foreground">{site?.domain || "Website"}</span>
+                  </span>
+                  <ChevronsUpDown className="ml-auto size-4" />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="min-w-60" side={isMobile ? "bottom" : "right"} align="start" sideOffset={4}>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Websites</DropdownMenuLabel>
+                {sites.map((s) => (
+                  <DropdownMenuItem key={s.id} asChild>
+                    <Link to={`/sites/${s.id}`} onClick={() => setOpenMobile(false)}>
+                      <Globe />
+                      <span className="grid min-w-0 flex-1 leading-tight">
+                        <span className="truncate">{s.name}</span>
+                        {s.domain && <span className="truncate text-xs text-muted-foreground">{s.domain}</span>}
+                      </span>
+                      {s.id === site?.id && <Check className="ml-auto" />}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setCreatingSite(true)}>
+                  <Plus /> New website
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
@@ -79,10 +116,19 @@ export function AppSidebar({ forms, username }: { forms: FormSummary[]; username
           </SidebarGroupAction>
           <SidebarGroupContent>
             <SidebarMenu>
-              <NavItem to="/forms" icon={LayoutGrid} label="All forms" active={pathname === "/forms"} />
-              {forms.map((f) => (
+              <NavItem to={base} icon={LayoutGrid} label="All forms" active={pathname === base} />
+              {siteForms.map((f) => (
                 <NavItem key={f.id} to={`/forms/${f.id}/submissions`} icon={FileText} label={f.name} active={f.id === formId} muted={!f.enabled} />
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Website</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <NavItem to={`${base}/settings`} icon={Settings} label="Website settings" active={pathname === `${base}/settings`} />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -92,7 +138,6 @@ export function AppSidebar({ forms, username }: { forms: FormSummary[]; username
           <SidebarGroupContent>
             <SidebarMenu>
               <NavItem to="/keys" icon={KeyRound} label="API keys" active={pathname === "/keys"} />
-              <NavItem to="/email" icon={Mail} label="Email" active={pathname === "/email"} />
               <NavItem to="/blocked-ips" icon={ShieldBan} label="Blocked IPs" active={pathname === "/blocked-ips"} />
             </SidebarMenu>
           </SidebarGroupContent>
@@ -138,7 +183,8 @@ export function AppSidebar({ forms, username }: { forms: FormSummary[]; username
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
-      <NewFormDialog open={creating} onOpenChange={setCreating} />
+      {site && <NewFormDialog open={creating} onOpenChange={setCreating} siteId={site.id} />}
+      <NewSiteDialog open={creatingSite} onOpenChange={setCreatingSite} />
     </Sidebar>
   )
 }

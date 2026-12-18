@@ -1,5 +1,6 @@
-import { NavLink, Outlet, redirect, useLoaderData, useLocation, type ShouldRevalidateFunctionArgs } from "react-router"
+import { NavLink, Outlet, redirect, useLoaderData, useLocation, useRouteLoaderData, type ShouldRevalidateFunctionArgs } from "react-router"
 import type { Route } from "./+types/form"
+import type { loader as dashboardLoader } from "./dashboard"
 import { TopBar } from "~/components/page-header"
 import { CopyButton } from "~/components/code-block"
 import { Badge } from "~/components/ui/badge"
@@ -26,6 +27,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
     form: {
       id: form.id,
       name: form.name,
+      site_id: form.site_id,
       enabled: form.enabled,
       enforced: form.schema_enforced,
       webhook: form.webhook_enabled && Boolean(form.webhook_url),
@@ -46,11 +48,13 @@ export function shouldRevalidate({ formAction, currentParams, nextParams, nextUr
 export default function FormLayout() {
   const { form, endpoint } = useLoaderData<typeof loader>()
   const { pathname } = useLocation()
+  const sites = useRouteLoaderData<typeof dashboardLoader>("routes/dashboard")?.sites ?? []
+  const site = sites.find((s) => s.id === form.site_id)
   const tab = TABS.find((t) => pathname.startsWith(`/forms/${form.id}/${t.path}`)) ?? TABS[0]
 
   return (
     <>
-      <TopBar crumbs={[{ label: "Forms", to: "/forms" }, { label: form.name, to: `/forms/${form.id}/submissions` }, { label: tab.label }]} />
+      <TopBar crumbs={[{ label: site?.name ?? "Website", to: `/sites/${form.site_id}` }, { label: form.name, to: `/forms/${form.id}/submissions` }, { label: tab.label }]} />
       <div className="border-b">
         <div className="w-full px-4 pt-5 md:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

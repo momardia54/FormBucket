@@ -5,6 +5,8 @@ import { Eye, EyeOff, Loader2, RefreshCw, RotateCw, Send } from "lucide-react"
 import type { Route } from "./+types/form.webhook"
 import { Page, Section } from "~/components/page-header"
 import { Field, SwitchRow } from "~/components/field"
+import { choiceFrom, FieldSelector } from "~/components/field-selector"
+import { effectiveSelection } from "~/lib/field-selection"
 import { SaveBar } from "~/components/save-bar"
 import { CodeBlock, CopyButton, InlineCode } from "~/components/code-block"
 import { Badge } from "~/components/ui/badge"
@@ -20,7 +22,7 @@ import { useDraft } from "~/hooks/use-draft"
 import { DELIVERY_STATUS_LABELS } from "~/lib/labels"
 import { headersToLines, parseHeaderLines, validateWebhookUrl } from "~/lib/webhook-config"
 import { cn } from "~/lib/utils"
-import { failed, formInput, ok, requireForm } from "~/server/dashboard.server"
+import { fieldsFromInput, failed, formInput, ok, requireForm } from "~/server/dashboard.server"
 import { setWebhookSecret, updateWebhook } from "~/server/forms.server"
 import { listDeliveries, MAX_ATTEMPTS, newWebhookSecret, resendDelivery, sendTestWebhook, type DeliveryStatus } from "~/server/webhook.server"
 
@@ -38,7 +40,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     formId: form.id,
     formName: form.name,
     secret: form.webhook_secret ?? "",
-    saved: { enabled: form.webhook_enabled, url: form.webhook_url ?? "", headers: headersToLines(form.webhook_headers) },
+    saved: { enabled: form.webhook_enabled, url: form.webhook_url ?? "", headers: headersToLines(form.webhook_headers), fields: choiceFrom(effectiveSelection(form, form.webhook_fields)) },
+    fieldNames: form.fields.map((f) => f.name),
+    enforced: form.schema_enforced,
     deliveries,
     filter,
     maxAttempts: MAX_ATTEMPTS,
@@ -63,7 +67,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       }
       const headers = parseHeaderLines(input.headers ?? "")
       if (!headers.ok) return failed("Some settings need fixing.", 400, { headers: headers.error })
-      await updateWebhook(env, form.id, { enabled, url: url || null, headers: headers.headers, secret: form.webhook_secret || newWebhookSecret() })
+      const fields = fieldsFromInput(input, form, form.webhook_fields)
+      if (!fields.ok) return failed("Some settings need fixing.", 400, fields.errors)
+      await updateWebhook(env, form.id, { enabled, url: url || null, headers: headers.headers, secret: form.webhook_secret || newWebhookSecret(), fields: fields.value })
       return ok(enabled ? "Webhook saved. New submissions are sent to it." : "Webhook saved")
     }
     case "regenerate":
@@ -102,7 +108,7 @@ def verify(raw_body: bytes, headers, secret: str) -> bool:
     return fresh and hmac.compare_digest(signature, "sha256=" + mac.hexdigest())`
 
 export default function WebhookPage() {
-  const { formId, formName, secret, saved, deliveries, filter, maxAttempts } = useLoaderData<typeof loader>()
+  const { formId, formName, secret, saved, fieldNames, enforced, deliveries, filter, maxAttempts } = useLoaderData<typeof loader>()
   const [params] = useSearchParams()
   const save = useFetcher<typeof action>()
   const test = useFetcher<typeof action>()
@@ -156,6 +162,7 @@ export default function WebhookPage() {
             <Field id="headers" label="Extra headers" hint="Optional. One per line as Name: value, for example an Authorization header for your receiver." error={errors.headers}>
               <Textarea id="headers" name="headers" rows={3} className="font-mono text-xs" value={draft.headers} onChange={(e) => set("headers", e.target.value)} placeholder="Authorization: Bearer my-token" />
             </Field>
+            <FieldSelector formId={formId} fieldNames={fieldNames} enforced={enforced} value={draft.fields} onChange={(v) => set("fields", v)} error={errors.fields} noun="webhook" />
             <div>
               <Button type="button" variant="outline" disabled={testing || !saved.url || dirty} onClick={() => test.submit({ intent: "test" }, { method: "post" })} title={dirty ? "Save your changes first" : undefined}>
                 {testing ? <Loader2 className="animate-spin" /> : <Send />} Send a test event
