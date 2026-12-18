@@ -139,7 +139,7 @@ export default function FormEmailPage() {
               <Input id="reply_to_field" name="reply_to_field" value={draft.reply_to_field} onChange={(e) => set("reply_to_field", e.target.value)} placeholder="email" />
             )}
           </Field>
-          <FieldSelector formId={formId} fieldNames={fieldNames} enforced={enforced} value={draft.fields} onChange={(v) => set("fields", v)} error={errors.fields} noun="email" />
+          <FieldSelector formId={formId} fieldNames={fieldNames} enforced={enforced} value={draft.fields} onChange={(v) => set("fields", v)} error={errors.fields} noun="email" showTime />
           <div>
             <Button type="button" variant="outline" disabled={testing || !serverReady || !saved.to || dirty} onClick={() => test.submit({ intent: "test" }, { method: "post" })} title={dirty ? "Save your changes first" : undefined}>
               {testing ? <Loader2 className="animate-spin" /> : <Send />} Send a test email

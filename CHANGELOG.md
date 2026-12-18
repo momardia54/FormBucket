@@ -2,6 +2,14 @@
 
 All notable changes to FormBucket. Newest first. Each version lists what was added, what changed, what was fixed and how to upgrade. The full behaviour of every feature is documented in the [documentation](https://github.com/momardia54/FormBucket-docs/blob/main/docs/getting-started.md).
 
+## 0.5.1
+
+### Fixed
+- **"Only these" now also leaves out the details.** On the *Email* and *Webhook* tabs, *Fields to include* = *Only these* filtered only the submitted fields: the email still showed Time (UTC), Country, Device and Source site, and the webhook still carried `submission.meta`. The selector now has a *Details* group (Time for email only, Country, Device, Source site). Only the ticked fields and details are sent. An email with no detail ticked has no details table (the *Open in FormBucket* button stays); a webhook's `submission.meta` is `{}`. `id`, `seq`, `form_id` and `created_at` are always in the webhook. *All fields* is unchanged. See [Email notifications](docs/email.md#fields-to-include) and [Webhooks](docs/webhooks.md#fields-to-include).
+
+### Upgrade
+Selections saved with 0.5.0 contain fields only, so they now send no details (email without details table, webhook `meta` `{}`) until you tick the details you want on the Email or Webhook tab. No migration. Emails already queued keep the content they were created with.
+
 ## 0.5.0
 
 ### Added

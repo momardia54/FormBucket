@@ -76,6 +76,7 @@ Each of these is either fixed before 1.0.0 or written down as something we chose
 - [x] An optional **retention setting** that deletes submissions after N days
 - [x] Run the session and form queries **in parallel** (not yet measured on a real deployment)
 - [ ] Try **Smart Placement**
+- [ ] **Website-level analytics and settings** on a website's forms overview (*All forms*), with the same tools a form has: analytics across all the website's forms, and website-wide defaults that each form inherits unless it overrides them (for example protection, webhook, email recipients, fields to include)
 - [x] A compare-and-set for consumer `ack` and `reset` (`expect`), so two workers using the same consumer name can't overwrite each other
 
 ## 6. Documentation and project files

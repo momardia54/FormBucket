@@ -421,11 +421,28 @@ test("choose which fields a webhook and an email contain", async () => {
   assert.equal((await submit({ email: "pick@example.com", age: 97531, note: "secret-note-xyz" })).status, 200)
   const hit = await waitFor(() => received.find((r) => r.body.includes("pick@example.com")), "the filtered webhook")
   assert.deepEqual(JSON.parse(hit.body).submission.data, { email: "pick@example.com" })
+  assert.deepEqual(JSON.parse(hit.body).submission.meta, {}, "no details ticked: meta is empty")
   assert.ok(!hit.body.includes("secret-note-xyz") && !hit.body.includes("97531"))
   const got = await waitFor(() => mails.find((m) => m.data.includes("Subject:")), "the filtered email")
   for (const part of [mimePart(got.data, "text/plain"), mimePart(got.data, "text/html")]) {
     assert.ok(part.includes("pick@example.com"))
     assert.ok(!part.includes("secret-note-xyz") && !part.includes("97531"), "unselected fields are not in the email")
+    for (const label of ["Country", "Device", "Source site", "Time (UTC)"]) assert.ok(!part.includes(label), `${label} is not in the email unless ticked`)
+    assert.ok(part.includes("Open in FormBucket"))
+  }
+
+  // Ticking a detail brings it back (and only it).
+  assert.equal((await post("/forms/e2e/webhook", { ...hook, fields_mode: "only", fields: JSON.stringify(["email", "meta:device"]) })).status, 200)
+  assert.equal((await post("/forms/e2e/email", { ...mail, fields_mode: "only", fields: JSON.stringify(["email", "meta:country"]) })).status, 200)
+  received.length = 0
+  mails.length = 0
+  assert.equal((await submit({ email: "detail@example.com", age: 11111 })).status, 200)
+  const dHit = await waitFor(() => received.find((r) => r.body.includes("detail@example.com")), "the webhook with a detail")
+  assert.deepEqual(Object.keys(JSON.parse(dHit.body).submission.meta), ["device"])
+  const dMail = await waitFor(() => mails.find((m) => m.data.includes("Subject:") && mimePart(m.data, "text/plain").includes("detail@example.com")), "the email with a detail")
+  for (const part of [mimePart(dMail.data, "text/plain"), mimePart(dMail.data, "text/html")]) {
+    assert.ok(part.includes("Country"))
+    assert.ok(!part.includes("Device") && !part.includes("Source site") && !part.includes("Time (UTC)"))
   }
 
   // The pull API still returns every field.

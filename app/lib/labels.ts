@@ -61,3 +61,6 @@ export function fieldTitle(name: string): string {
   const spaced = name.replace(/[_.-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim()
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase() : name
 }
+
+/** Names of the submission details (not form fields) that an email or webhook can include. */
+export const DETAIL_LABELS = { time: "Time (UTC)", country: "Country", device: "Device", referrer: "Source site" } as const

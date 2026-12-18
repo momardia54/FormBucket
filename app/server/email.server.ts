@@ -1,6 +1,6 @@
 // Email notifications: settings, delivery rows, sending and retries. Modelled on webhook.server.ts.
 import { isEmailAddress } from "~/lib/email-config"
-import { effectiveSelection, pickFields } from "../lib/field-selection"
+import { effectiveSelection, pickFields, pickMeta, selectedDetails } from "../lib/field-selection"
 import type { FormConfig } from "./forms.server"
 import { publicSubmission, type Submission } from "./submissions.server"
 import { MAX_ATTEMPTS, RETRY_DELAYS_MS } from "./webhook.server"
@@ -61,7 +61,8 @@ const payloadFor = (form: Pick<FormConfig, "id" | "name">, submission: Submissio
   const reply = typeof candidate === "string" ? candidate.trim() : ""
   return {
     form: { id: form.id, name: form.name },
-    submission: { id: pub.id, created_at: pub.created_at, data: pickFields(pub.data, selection), meta: pub.meta },
+    submission: { id: pub.id, created_at: pub.created_at, data: pickFields(pub.data, selection), meta: pickMeta(pub.meta, selection) },
+    details: selectedDetails(selection),
     origin,
     reply_to: reply && isEmailAddress(reply) ? reply : null,
   }
