@@ -1,4 +1,4 @@
-import { effectiveSelection, pickFields } from "../lib/field-selection"
+import { effectiveSelection, pickFields, pickMeta } from "../lib/field-selection"
 import { getForm, type FormConfig } from "./forms.server"
 import { publicSubmission, type Submission } from "./submissions.server"
 import { hmacHex, newId, randomString } from "./util.server"
@@ -12,7 +12,7 @@ export const newWebhookSecret = () => `whsec_${randomString(32)}`
 
 export function buildPayload(form: Pick<FormConfig, "id" | "name">, submission: Submission, event = "submission.created", selection: string[] | null = null) {
   const pub = publicSubmission(submission)
-  return { event, form: { id: form.id, name: form.name }, submission: selection ? { ...pub, data: pickFields(pub.data, selection) } : pub }
+  return { event, form: { id: form.id, name: form.name }, submission: selection ? { ...pub, data: pickFields(pub.data, selection), meta: pickMeta(pub.meta, selection) } : pub }
 }
 
 /** `sha256=` + HMAC-SHA256(secret, `${timestamp}.${body}`). Part of the public contract. */

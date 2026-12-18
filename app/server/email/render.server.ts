@@ -1,5 +1,5 @@
 // The notification email: a table of the submitted fields plus its context. All values are escaped.
-import { countryLabel, deviceLabel, fieldTitle } from "../../lib/labels"
+import { countryLabel, DETAIL_LABELS, deviceLabel, fieldTitle } from "../../lib/labels"
 
 export const MAX_ROWS = 100
 export const MAX_VALUE_CHARS = 5000
@@ -14,6 +14,8 @@ export type EmailPayload = {
     meta: { country?: string | null; device?: string; referrer?: string | null }
   }
   origin: string
+  /** Details rows to show (time, country, device, referrer). Absent on older stored payloads = all. */
+  details?: string[]
   /** Address taken from the form's Reply-To field when the submission was stored. */
   reply_to?: string | null
 }
@@ -37,12 +39,13 @@ function rows(p: EmailPayload) {
   const shown = entries.slice(0, MAX_ROWS).map(([k, v]) => ({ label: fieldTitle(k), value: displayValue(v) }))
   const more = Math.max(0, entries.length - MAX_ROWS)
   const when = new Date(p.submission.created_at)
-  const context = [
-    { label: "Time (UTC)", value: Number.isNaN(when.getTime()) ? p.submission.created_at : when.toISOString().replace("T", " ").slice(0, 19) },
-    { label: "Country", value: countryLabel(p.submission.meta.country) },
-    { label: "Device", value: deviceLabel(p.submission.meta.device) },
-    { label: "Source site", value: p.submission.meta.referrer || "Unknown" },
-  ]
+  const show = (n: keyof typeof DETAIL_LABELS) => !p.details || p.details.includes(n)
+  const context: { label: string; value: string }[] = [
+    show("time") && { label: DETAIL_LABELS.time, value: Number.isNaN(when.getTime()) ? p.submission.created_at : when.toISOString().replace("T", " ").slice(0, 19) },
+    show("country") && { label: DETAIL_LABELS.country, value: countryLabel(p.submission.meta.country) },
+    show("device") && { label: DETAIL_LABELS.device, value: deviceLabel(p.submission.meta.device) },
+    show("referrer") && { label: DETAIL_LABELS.referrer, value: p.submission.meta.referrer || "Unknown" },
+  ].flatMap((r) => (r ? [r] : []))
   return { shown, more, context }
 }
 
@@ -59,10 +62,10 @@ export function renderHtml(p: EmailPayload): string {
 ${shown.length ? shown.map((r) => tr(r.label, r.value)).join("\n") : tr("Data", "(no fields)", true)}
 ${more ? tr("", `${more} more field${more === 1 ? "" : "s"} in the dashboard`, true) : ""}
 </table></td></tr>
-<tr><td style="padding:12px 12px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;">
+${context.length ? `<tr><td style="padding:12px 12px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;">
 ${context.map((r) => tr(r.label, r.value, true)).join("\n")}
 </table></td></tr>
-<tr><td style="padding:20px 24px;"><a href="${link}" style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;font-size:14px;padding:10px 16px;border-radius:6px;">Open in FormBucket</a></td></tr>
+` : ""}<tr><td style="padding:20px 24px;"><a href="${link}" style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;font-size:14px;padding:10px 16px;border-radius:6px;">Open in FormBucket</a></td></tr>
 </table></body></html>`
 }
 
@@ -70,6 +73,7 @@ export function renderText(p: EmailPayload): string {
   const { shown, more, context } = rows(p)
   const lines = [`New submission: ${p.form.name}`, "", ...shown.map((r) => `${r.label}: ${r.value}`)]
   if (more) lines.push(`(${more} more field${more === 1 ? "" : "s"} in the dashboard)`)
-  lines.push("", ...context.map((r) => `${r.label}: ${r.value}`), "", `Open in FormBucket: ${dashboardLink(p)}`)
+  if (context.length) lines.push("", ...context.map((r) => `${r.label}: ${r.value}`))
+  lines.push("", `Open in FormBucket: ${dashboardLink(p)}`)
   return lines.join("\n")
 }

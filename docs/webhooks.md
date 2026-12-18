@@ -39,15 +39,16 @@ Your endpoint must answer with any `2xx` within 10 seconds. Redirects are not fo
 
 ## Fields to include
 
-On the **Webhook** tab, *Fields to include* chooses what `submission.data` contains.
+On the **Webhook** tab, *Fields to include* chooses what `submission.data` and `submission.meta` contain.
 
 | Choice | Result |
 |---|---|
 | **All fields** (default) | Every field of the submission. |
-| **Only these** | One checkbox per field of the schema; only the checked fields are sent. At least one must be selected. |
+| **Only these** | One checkbox per field of the schema plus a **Details** group (Country, Device, Source site). Only what is checked is sent. At least one box must be checked. |
 
 - Offered only while the form's fields are enforced (*Fields → Reject submissions that don't match*). Otherwise everything is sent.
-- Only `submission.data` is filtered. `meta`, the ids, `created_at` and the signature scheme are unchanged.
+- `submission.data` keeps only the checked fields. `submission.meta` keeps only the checked details (`country`, `device`, `referrer`); with none checked it is `{}`. `id`, `seq`, `form_id`, `created_at` and the signature scheme are always sent.
+- Selections saved before 0.5.1 contain no details, so their `meta` is `{}` until you tick them.
 - Fields kept by the *keep unknown fields* mode are left out with *Only these*. Selected fields missing from a submission are skipped; a field later removed from the schema drops out of the selection.
 - The selection is applied when the delivery is created, so retries and *Send again* resend the same content. The test event uses it too.
 - It does not affect the dashboard, exports or the [pull API](pull-api.md), which always return all fields.

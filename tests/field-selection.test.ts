@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { effectiveSelection, parseSelection, pickFields, serializeSelection, validateSelection } from "../app/lib/field-selection.ts"
+import { detailKey, effectiveSelection, pickMeta, selectedDetails, parseSelection, pickFields, serializeSelection, validateSelection } from "../app/lib/field-selection.ts"
 
 const form = { schema_enforced: true, fields: [{ name: "email" }, { name: "message" }, { name: "phone" }] }
 
@@ -43,4 +43,30 @@ test("selection storage round-trips and unreadable values mean all", () => {
   assert.equal(serializeSelection([]), "")
   assert.deepEqual(parseSelection(serializeSelection(["a", "b"])), ["a", "b"])
   for (const raw of ["", "{", "[]", '{"a":1}', "[1]", null, undefined]) assert.equal(parseSelection(raw as string), null, String(raw))
+})
+
+test("detail keys are reserved: no field name can equal one", async () => {
+  const { FIELD_NAME_RE } = await import("../app/lib/schema.ts")
+  for (const n of ["time", "country", "device", "referrer"] as const) assert.ok(!FIELD_NAME_RE.test(detailKey(n)))
+  assert.equal(detailKey("country"), "meta:country")
+})
+
+test("pickFields ignores detail keys, even for a visitor field called like one", () => {
+  assert.deepEqual({ ...pickFields({ email: "a", "meta:country": "x" }, ["email", "meta:country"]) }, { email: "a" })
+})
+
+test("details: selection keeps only ticked ones, fields-only selections send none", () => {
+  const meta = { country: "US", device: "desktop", referrer: "example.com" }
+  assert.equal(pickMeta(meta, null), meta)
+  assert.deepEqual(pickMeta(meta, ["email"]), {})
+  assert.deepEqual(pickMeta(meta, ["email", "meta:country", "meta:referrer"]), { country: "US", referrer: "example.com" })
+  assert.deepEqual(selectedDetails(null), ["time", "country", "device", "referrer"])
+  assert.deepEqual(selectedDetails(["email", "meta:time"]), ["time"])
+})
+
+test("selection: a detail alone is allowed, unknown meta keys are refused", () => {
+  assert.deepEqual(effectiveSelection(form, ["meta:device"]), ["meta:device"])
+  assert.deepEqual(effectiveSelection(form, ["gone", "meta:device"]), ["meta:device"])
+  assert.deepEqual(validateSelection(["meta:country"], ["email"]), { ok: true, value: ["meta:country"] })
+  assert.ok(!validateSelection(["meta:nope"], ["email"]).ok)
 })

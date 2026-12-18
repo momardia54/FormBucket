@@ -327,5 +327,27 @@ test("webhook payload: selection filters submission.data only", () => {
   assert.deepEqual(Object.keys(all.submission.data), ["email", "message"])
   assert.deepEqual(Object.keys(some.submission.data), ["email"])
   assert.equal(some.submission.id, "sub_1")
-  assert.deepEqual(some.submission.meta, all.submission.meta)
+  assert.deepEqual(some.submission.meta, {}, "no detail ticked: meta stays as an empty object")
+  assert.deepEqual(all.submission.meta, { country: "US" })
+  const withCountry = buildPayload({ id: "f", name: "F" }, sub, "submission.created", ["email", "meta:country"])
+  assert.deepEqual(withCountry.submission.meta, { country: "US" })
+})
+
+test("email: details rows follow the selection, the table is omitted when none are ticked", async () => {
+  const { renderHtml, renderText } = await import("../app/server/email/render.server.ts")
+  const base = {
+    form: { id: "f", name: "F" },
+    submission: { id: "sub_1", created_at: "2026-01-02T03:04:05.000Z", data: { email: "a@b.co" }, meta: { country: "US", device: "desktop", referrer: "example.com" } },
+    origin: "https://x.example",
+  }
+  const all = { ...base }
+  for (const out of [renderHtml(all), renderText(all)]) for (const l of ["Time (UTC)", "Country", "Device", "Source site"]) assert.ok(out.includes(l), l)
+  const none = { ...base, submission: { ...base.submission, meta: {} }, details: [] }
+  for (const out of [renderHtml(none), renderText(none)]) {
+    for (const l of ["Time (UTC)", "Country", "Device", "Source site"]) assert.ok(!out.includes(l), l)
+    assert.ok(out.includes("Open in FormBucket"))
+  }
+  assert.equal(renderHtml(none).match(/<table/g)?.length, 2, "outer table plus the fields table only")
+  const some = { ...base, details: ["country"] }
+  assert.ok(renderHtml(some).includes("Country") && !renderHtml(some).includes("Device") && !renderText(some).includes("Time (UTC)"))
 })

@@ -1,4 +1,6 @@
 import { Link } from "react-router"
+import { detailKey, DETAIL_NAMES } from "~/lib/field-selection"
+import { DETAIL_LABELS } from "~/lib/labels"
 import { cn } from "~/lib/utils"
 
 export type FieldChoice = { mode: "all" | "only"; picked: string[] }
@@ -15,6 +17,7 @@ export function FieldSelector({
   onChange,
   error,
   noun,
+  showTime = false,
 }: {
   formId: string
   fieldNames: string[]
@@ -23,6 +26,8 @@ export function FieldSelector({
   onChange: (next: FieldChoice) => void
   error?: string
   noun: string
+  /** Email only: the webhook always carries created_at. */
+  showTime?: boolean
 }) {
   if (!enforced || fieldNames.length === 0) {
     return (
@@ -49,7 +54,7 @@ export function FieldSelector({
       {(
         [
           ["all", "All fields", `Everything the visitor sent goes into the ${noun}.`],
-          ["only", "Only these", `Leave out the fields you do not tick. The pull API, exports and dashboard still show everything.`],
+          ["only", "Only these", `Leave out the fields and details you do not tick. The pull API, exports and dashboard still show everything.`],
         ] as const
       ).map(([mode, title, hint]) => (
         <label key={mode} className="flex items-start gap-3">
@@ -65,6 +70,13 @@ export function FieldSelector({
           <label key={name} className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-primary" checked={value.mode === "only" && value.picked.includes(name)} onChange={() => toggle(name)} />
             <span className="font-mono text-xs">{name}</span>
+          </label>
+        ))}
+        <p className="mt-2 text-xs font-medium text-muted-foreground">Details</p>
+        {DETAIL_NAMES.filter((n) => showTime || n !== "time").map((n) => (
+          <label key={n} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" checked={value.mode === "only" && value.picked.includes(detailKey(n))} onChange={() => toggle(detailKey(n))} />
+            <span>{DETAIL_LABELS[n]}</span>
           </label>
         ))}
       </div>

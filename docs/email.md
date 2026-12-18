@@ -57,9 +57,9 @@ Moving a form to another website (form *Settings*) changes which mail server and
 | Choice | Result |
 |---|---|
 | **All fields** (default) | Every field of the submission is in the email. |
-| **Only these** | One checkbox per field of the schema; only the checked fields appear in the table. At least one must be selected. |
+| **Only these** | One checkbox per field of the schema plus a **Details** group (Time, Country, Device, Source site). Only what is checked is sent. At least one box must be checked. |
 
-The choice is offered only while the form's fields are enforced (*Fields → Reject submissions that don't match*). Otherwise everything is sent. Fields kept by the *keep unknown fields* mode are left out with *Only these*. Fields missing from a submission are skipped, and a field later removed from the schema drops out of the selection. The selection is applied when the delivery is created, so retries and *Send again* resend the same content, and the test email uses it too. It only affects email: the dashboard, exports and the [pull API](pull-api.md) always show every field.
+The choice is offered only while the form's fields are enforced (*Fields → Reject submissions that don't match*). Otherwise everything is sent. Fields kept by the *keep unknown fields* mode are left out with *Only these*. Fields missing from a submission are skipped, and a field later removed from the schema drops out of the selection. The selection is applied when the delivery is created, so retries and *Send again* resend the same content, and the test email uses it too. With *Only these*, a details row appears only when checked; with none checked the details table is left out (the *Open in FormBucket* button stays). Selections saved before 0.5.1 contain no details, so they send none until you tick them. It only affects email: the dashboard, exports and the [pull API](pull-api.md) always show every field.
 
 ## What the email contains
 
