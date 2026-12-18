@@ -2,7 +2,7 @@
 
 ![Forms overview](screenshots/forms.jpg)
 
-The sidebar lists your forms, **All forms** (the overview) and the two workspace pages. A form has a header with its name, status and endpoint, and one tab per page.
+The sidebar lists your forms, **All forms** (the overview) and the workspace pages. A form has a header with its name, status and endpoint, and one tab per page.
 
 ## Workspace
 
@@ -11,6 +11,7 @@ The sidebar lists your forms, **All forms** (the overview) and the two workspace
 | **All forms** | `/forms` | Every form with its total, its last 7 days compared with the 7 before, and when the last submission arrived. **New form** creates one and opens its *Connect* tab. |
 | **API keys** | `/keys` | Create, list and revoke keys for the [pull API](pull-api.md). Each key is limited to all forms or one, and is *Read and consume* or *Read only*. |
 | **Blocked IPs** | `/blocked-ips` | Block or unblock addresses and ranges, search active blocks. See [Blocked IPs](spam-protection.md#blocked-ips). |
+| **Email** | `/email` | The SMTP mail server (host, port, security, login, sender) used by every form's email notifications, and a test email. The password is write-only. See [Email notifications](email.md#set-up-the-mail-server). |
 
 ## Form tabs
 
@@ -20,11 +21,12 @@ The sidebar lists your forms, **All forms** (the overview) and the two workspace
 
 | Tab | What it does |
 |---|---|
-| **Submissions** | Counts for all time, the last 7 and the last 30 days. A table of 50 rows per page, newest first, searched on the server (any text in the data, or a submission id). Columns follow the schema order, then other keys found on the page (up to 8; the rest are in the detail panel). Select rows to **delete** up to 100 at a time. **Export** downloads CSV or JSON of everything (up to 100,000 rows). Click a row for the **detail panel**: every value with copy and field-insight buttons, country, device, sending site, id, cursor, webhook deliveries with *Send again*, and delete. The panel's address (`?s=<id>`) can be shared, and the arrows step to the newer or older submission. |
+| **Submissions** | Counts for all time, the last 7 and the last 30 days. A table of 50 rows per page, newest first, searched on the server (any text in the data, or a submission id). Columns follow the schema order, then other keys found on the page (up to 8; the rest are in the detail panel). Select rows to **delete** up to 100 at a time. **Export** downloads CSV or JSON of everything (up to 100,000 rows). Click a row for the **detail panel**: every value with copy and field-insight buttons, country, device, sending site, id, cursor, webhook and email deliveries with *Send again*, and delete. The panel's address (`?s=<id>`) can be shared, and the arrows step to the newer or older submission. |
 | **Analytics** | Submitted, views, conversion, rejected, spam and blocked for a preset period (7 days to 12 months), all time or a custom range of dates. A daily chart of every attempt by outcome (or of views), the funnel, why submissions failed, countries, websites, devices and how often each field is filled. Cards show the top entries and offer **View all**. See [Analytics](analytics.md). |
 | **Fields** | Describe fields, switch on **Reject submissions that don't match**, choose what happens to unlisted fields, and try a JSON body against the unsaved fields. *Add … found in submissions* proposes the field names of your latest 50 entries. See [Schema and validation](schema.md). |
 | **Connect** | The endpoint, HTML / JavaScript / cURL examples generated from your fields (with the honeypot and the Turnstile widget when they are on), a **test sender** that posts a real submission from the dashboard and shows the answer, the tracking snippet, and the list of status codes. |
 | **Webhook** | On/off, URL, extra headers, *Send a test event*, the signing secret (show, copy, replace) with verification code, the delivery log filtered by status with *Send again*, and the payload format. See [Webhooks](webhooks.md). |
+| **Email** | On/off, up to 5 recipients, the Reply-To field, *Send a test email*, and the delivery log filtered by status with *Send again*. Needs the mail server on the **Email** page. See [Email notifications](email.md). |
 | **Pull API** | The base URL, examples, every consumer with its unread count (*Replay all*, *Mark all as read*, *Delete*), and every endpoint. See [Pull API](pull-api.md). |
 | **Protection** | Allowed websites, honeypot, per-visitor and whole-form limits, [Turnstile](spam-protection.md#cloudflare-turnstile-optional-per-form) keys and switch, and [automatic blocking](spam-protection.md#automatic-blocking). |
 | **Settings** | Name, description, *Accept submissions*, the redirect after a plain HTML post, [data retention](#data-retention), install details (version, database schema, install id), and deleting the form. |

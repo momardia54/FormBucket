@@ -56,6 +56,7 @@ export function SubmissionSheet({
   const data = details.data?.submission?.id === id ? details.data : null
   const s = data?.submission ?? null
   const deliveries = data?.deliveries ?? []
+  const emails = data?.emails ?? []
   const missing = details.state === "idle" && details.data && !details.data.submission
 
   return (
@@ -153,6 +154,45 @@ export function SubmissionSheet({
                         </div>
                         <p className="mt-2 truncate font-mono text-xs text-muted-foreground" title={d.url}>
                           {d.url}
+                        </p>
+                        {d.error && <p className="mt-1 text-xs text-destructive">{d.error}</p>}
+                        {d.status === "pending" && d.next_attempt_at && (
+                          <p className="mt-1 text-xs text-muted-foreground">Next try {(d.next_attempt_at <= Date.now() ? "due now" : formatDistanceToNow(d.next_attempt_at, { addSuffix: true }))}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="space-y-2">
+                <h3 className="text-sm font-medium">Email</h3>
+                {emails.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No email was sent for this submission.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {emails.map((d) => (
+                      <li key={d.id} className="rounded-lg border p-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <Badge variant={statusVariant[d.status]}>{DELIVERY_STATUS_LABELS[d.status]}</Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {d.attempts} attempt{d.attempts === 1 ? "" : "s"}
+                              {d.smtp_code ? ` · SMTP ${d.smtp_code}` : ""}
+                            </span>
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs"
+                            disabled={resend.state !== "idle"}
+                            onClick={() => base && resend.submit({ intent: "resend_email", delivery: d.id }, { method: "post", action: base })}
+                          >
+                            <RotateCw className="size-3" /> Send again
+                          </Button>
+                        </div>
+                        <p className="mt-2 truncate text-xs text-muted-foreground" title={d.recipients.join(", ")}>
+                          {d.recipients.join(", ")}
                         </p>
                         {d.error && <p className="mt-1 text-xs text-destructive">{d.error}</p>}
                         {d.status === "pending" && d.next_attempt_at && (

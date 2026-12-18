@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process"
 import { createHmac, randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
+import { createServer as createTcpServer, type Server as TcpServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -21,6 +22,56 @@ let receiver: Server
 let receiverPort = 0
 const received: { headers: Record<string, string | string[] | undefined>; body: string }[] = []
 let cookie = ""
+
+// A bare SMTP server: greets, accepts everything, keeps what it was sent. No TLS, no login.
+let smtp: TcpServer
+let smtpPort = 0
+const mails: { from: string; rcpt: string[]; data: string }[] = []
+
+function startSmtpSink(): Promise<void> {
+  smtp = createTcpServer((socket) => {
+    let buffer = ""
+    let inData = false
+    let current = { from: "", rcpt: [] as string[], data: "" }
+    socket.write("220 sink ready\r\n")
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8")
+      for (;;) {
+        if (inData) {
+          const end = buffer.indexOf("\r\n.\r\n")
+          if (end === -1) return
+          current.data = buffer.slice(0, end)
+          buffer = buffer.slice(end + 5)
+          inData = false
+          mails.push(current)
+          current = { from: "", rcpt: [], data: "" }
+          socket.write("250 queued\r\n")
+          continue
+        }
+        const eol = buffer.indexOf("\r\n")
+        if (eol === -1) return
+        const line = buffer.slice(0, eol)
+        buffer = buffer.slice(eol + 2)
+        const verb = line.split(" ")[0].toUpperCase()
+        if (verb === "EHLO" || verb === "HELO") socket.write("250-sink\r\n250 8BITMIME\r\n")
+        else if (verb === "MAIL") (current.from = line.match(/<([^>]*)>/)?.[1] ?? ""), socket.write("250 ok\r\n")
+        else if (verb === "RCPT") (current.rcpt.push(line.match(/<([^>]*)>/)?.[1] ?? "")), socket.write("250 ok\r\n")
+        else if (verb === "DATA") (inData = true), socket.write("354 go ahead\r\n")
+        else if (verb === "QUIT") socket.end("221 bye\r\n")
+        else socket.write("250 ok\r\n")
+      }
+    })
+    socket.on("error", () => {})
+  })
+  return new Promise((r) => smtp.listen(0, "127.0.0.1", () => ((smtpPort = (smtp.address() as { port: number }).port), r())))
+}
+
+/** The decoded text of one base64 part of a message. */
+function mimePart(data: string, type: string): string {
+  const m = data.match(new RegExp(`Content-Type: ${type}[^\\r\\n]*\\r\\n(?:[^\\r\\n]+\\r\\n)*\\r\\n([\\s\\S]*?)\\r\\n--`, "i"))
+  assert.ok(m, `${type} part`)
+  return Buffer.from(m[1].replace(/\s+/g, ""), "base64").toString("utf8")
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -73,6 +124,7 @@ before(async () => {
       res.writeHead(200).end("ok")
     })
   })
+  await startSmtpSink()
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r))
   receiverPort = (receiver.address() as { port: number }).port
 
@@ -87,6 +139,7 @@ before(async () => {
 after(async () => {
   server?.kill()
   receiver?.close()
+  smtp?.close()
   await sleep(300)
   rmSync(persist, { recursive: true, force: true })
 })
@@ -195,6 +248,60 @@ test("webhooks are delivered with a valid signature", async () => {
   assert.equal(JSON.parse(hit.body).event, "submission.created")
   // A webhook pointing back at this FormBucket is refused.
   assert.equal((await post("/forms/e2e/webhook", { intent: "save", enabled: "true", url: `${BASE}/f/e2e`, headers: "" })).status, 400)
+})
+
+test("email notifications: settings, delivery, escaping and the test button", async () => {
+  mails.length = 0
+  // The form tab refuses to switch on until a mail server is saved.
+  const early = await post("/forms/e2e/email", { intent: "save", enabled: "true", to: "owner@example.com", reply_to_field: "" })
+  assert.equal(early.status, 400)
+
+  // Server settings are validated: port 25 is refused, a blank password is allowed.
+  assert.equal((await post("/email", { intent: "save", host: "localhost", port: "25", security: "none", username: "", password: "", from_address: "forms@example.com", from_name: "" })).status, 400)
+  const saved = await post("/email", { intent: "save", host: "localhost", port: String(smtpPort), security: "none", username: "", password: "s3cret-pass-e2e", from_address: "forms@example.com", from_name: "FormBucket E2E" })
+  assert.equal(saved.status, 200)
+  const emailPage = await page("/email")
+  assert.equal(emailPage.status, 200)
+  assert.ok(!emailPage.html.includes("s3cret-pass-e2e"), "the password is never sent back")
+
+  // Bad recipients are refused, good ones switch email on.
+  assert.equal((await post("/forms/e2e/email", { intent: "save", enabled: "true", to: "not-an-address", reply_to_field: "" })).status, 400)
+  assert.equal((await post("/forms/e2e/email", { intent: "save", enabled: "true", to: "owner@example.com", reply_to_field: "email" })).status, 200)
+
+  // Let unknown fields through, so the value with markup is accepted.
+  const fields = [
+    { name: "email", type: "email", required: true },
+    { name: "age", type: "integer", required: false, min: 18 },
+  ]
+  assert.equal((await post("/forms/e2e/fields", { fields: JSON.stringify(fields), unknown_fields: "keep", schema_enforced: "true" })).status, 200)
+  // Settings are cached for up to 10 s on the public path.
+  await sleep(11_000)
+  assert.equal((await submit({ email: "mail@example.com", note: "<b>&" })).status, 200)
+  const mail = await waitFor(() => mails.find((m) => m.data.includes("Subject:")), "the email")
+  assert.deepEqual(mail.rcpt, ["owner@example.com"])
+  assert.equal(mail.from, "forms@example.com")
+  assert.match(mail.data, /^Subject: .*E2E/im)
+  assert.match(mail.data, /^Reply-To: .*mail@example\.com/im)
+  const html = mimePart(mail.data, "text/html")
+  assert.ok(html.includes("<table"), "a table")
+  assert.ok(html.includes("&lt;b&gt;&amp;"), "escaped value")
+  assert.ok(!html.includes("<b>&"), "no raw markup")
+  assert.ok(mimePart(mail.data, "text/plain").includes("<b>&"))
+
+  const log = await waitFor(async () => {
+    const html = (await page("/forms/e2e/email")).html
+    return /mail@example|owner@example\.com/.test(html) && html.includes("Delivered") ? html : undefined
+  }, "the delivery to show as delivered")
+  assert.match(log, /owner@example\.com/)
+
+  // The test button sends to the saved recipients and is logged.
+  mails.length = 0
+  assert.equal((await post("/forms/e2e/email", { intent: "test" })).status, 200)
+  await waitFor(() => mails.length > 0 || undefined, "the test email")
+  assert.deepEqual(mails[0].rcpt, ["owner@example.com"])
+  assert.equal((await post("/email", { intent: "test", to: "other@example.com" })).status, 200)
+  await waitFor(() => mails.find((m) => m.rcpt[0] === "other@example.com"), "the server test email")
+  assert.equal((await post("/email", { intent: "test", to: "nope" })).status, 400)
 })
 
 test("pull API: consumers, ack, replay, compare-and-set, permissions", async () => {

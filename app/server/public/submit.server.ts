@@ -6,6 +6,7 @@ import { validateSubmission, type FieldError } from "~/lib/schema"
 import { getFormCached } from "../forms.server"
 import { insertStatement, type Submission } from "../submissions.server"
 import { attemptDelivery, deliveryInsert } from "../webhook.server"
+import { attemptEmail, emailDeliveryInsert } from "../email.server"
 import { parseBody } from "../body.server"
 import { isBlocked, maybeAutoBlock } from "../blocks.server"
 import { verifyTurnstile } from "../turnstile.server"
@@ -120,13 +121,15 @@ export async function handleSubmit(request: Request, env: Env, ctx: ExecutionCon
   const [inserted] = await env.DB.batch([insertStatement(env, submission), eventStatement(env, form.id, "submit", request, ids)])
   submission.seq = (inserted.results[0] as { seq: number }).seq
 
-  if (form.webhook_enabled && form.webhook_url) {
-    // The delivery row is written before answering so a crash cannot lose it. The HTTP call happens after
-    // the response; the cron trigger retries failures.
-    const delivery = deliveryInsert(env, form, submission)
-    await delivery.stmt.run()
-    ctx.waitUntil(attemptDelivery(env, delivery.id))
-  }
+  // The delivery rows are written before answering so a crash cannot lose them (one batch when both apply).
+  // The HTTP call and the mail run after the response; the cron trigger retries failures.
+  const webhook = form.webhook_enabled && form.webhook_url ? deliveryInsert(env, form, submission) : null
+  const email = form.email_enabled && form.email_to.length > 0 ? emailDeliveryInsert(env, form, submission, new URL(request.url).origin) : null
+  const pending = [webhook, email].filter((d) => d !== null)
+  if (pending.length === 1) await pending[0].stmt.run()
+  else if (pending.length > 1) await env.DB.batch(pending.map((d) => d.stmt))
+  if (webhook) ctx.waitUntil(attemptDelivery(env, webhook.id))
+  if (email) ctx.waitUntil(attemptEmail(env, email.id))
 
   return succeed(request, cors, form, submission.id)
 }

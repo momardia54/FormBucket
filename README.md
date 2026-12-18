@@ -70,6 +70,10 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
 
 ![Consumers of a form](docs/screenshots/api-consumers.jpg)
 
+### Email and webhooks
+
+Each form can email every submission to up to 5 people as an HTML table, through your own SMTP account (Gmail, Fastmail, Resend, Brevo, Mailgun, SES). Set the mail server once on the **Email** page, then switch it on per form. Failed sends retry like webhooks and are logged with *Send again*. A form can also post each submission, signed, to a webhook URL. See [Email notifications](docs/email.md) and [Webhooks](docs/webhooks.md).
+
 ### Analytics without cookies
 
 Add the tracking snippet to get views, form starts, submissions and conversion, a funnel, the countries, websites and devices your visitors come from, and which fields fail validation and why. Pick the last 7 days to 12 months, all time or any range of dates. Click a field for its fill rate and most common values. There are no cookies, and visitor IP addresses are never stored.
@@ -95,7 +99,7 @@ Each accepted submission is sent as JSON with an HMAC signature. Deliveries are 
 
 Server-side sessions that end on sign-out or a password change, login throttling, a strict Content-Security-Policy and a request size limit. Optional data retention deletes old submissions automatically. The Worker migrates its own database, refuses a database that belongs to another app, and shows its version and install id in Settings. Details are in [Security](docs/security.md).
 
-What FormBucket leaves out on purpose: sending email, file uploads and multiple users.
+What FormBucket leaves out on purpose: file uploads and multiple users.
 
 ## Quick start
 

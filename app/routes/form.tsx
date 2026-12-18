@@ -12,6 +12,7 @@ const TABS = [
   { path: "fields", label: "Fields" },
   { path: "connect", label: "Connect" },
   { path: "webhook", label: "Webhook" },
+  { path: "email", label: "Email" },
   { path: "api", label: "Pull API" },
   { path: "protection", label: "Protection" },
   { path: "settings", label: "Settings" },
@@ -38,7 +39,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 export function shouldRevalidate({ formAction, currentParams, nextParams, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
   if (currentParams.formId !== nextParams.formId) return true
   if (nextUrl.pathname.replace(/\/$/, "") === `/forms/${nextParams.formId}`) return true
-  if (formAction && /\/(settings|protection|fields|webhook)(\?.*)?$/.test(formAction)) return defaultShouldRevalidate
+  if (formAction && /\/(settings|protection|fields|webhook|email)(\?.*)?$/.test(formAction)) return defaultShouldRevalidate
   return false
 }
 

@@ -14,6 +14,9 @@
 | A consumer receives nothing new although entries exist | Its cursor is at or past the latest entry (for example after an `ack` of the newest cursor). Reset it: `{ "cursor": "beginning" }` to replay everything or `{ "back": N }` for the last N entries. |
 | Views stay at 0 | The tracking snippet is not on the page, the page is not in *Allowed origins*, or the visits were ignored (no `Origin`/`Referer`, a script user agent, or an IP already counted in the last 30 minutes). See [How views are counted](analytics.md#how-views-are-counted). |
 | Webhook shows `failed` | Open the delivery on the Webhook page for the HTTP status or error, fix the endpoint and press *Send again*. |
+| Email shows `failed` or `535` | Open the delivery on the form's Email tab for the server's answer. Wrong login: see [Authentication failed](email.md#authentication-failed-535). Fix the settings and press *Send again*. |
+| Email: port 25, STARTTLS or timeout errors | Use port 465 (SSL/TLS) or 587 (STARTTLS), never 25. See [STARTTLS is not offered](email.md#starttls-is-not-offered) and [Timeout or connection refused](email.md#timeout-or-connection-refused). |
+| Notification emails land in spam | Set up SPF and DKIM at your mail provider. See [Mail lands in spam](email.md#mail-lands-in-spam). |
 | Pull API returns `401` | Missing `Authorization: Bearer fbk_…`, or the key was revoked. |
 | Pull API returns `403` | The key is limited to another form (`forbidden`), or it is a *Read only* key calling pull, ack, reset or delete (`insufficient_permission`). |
 | Pull API returns `409 cursor_conflict` | You sent `expect` and another worker moved the cursor first. Pull again. |

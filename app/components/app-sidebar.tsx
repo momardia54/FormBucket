@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { NavLink, useFetcher, useLocation, useParams } from "react-router"
 import { useTheme } from "next-themes"
-import { ChevronsUpDown, FileText, KeyRound, LayoutGrid, LogOut, Monitor, Moon, Plus, ShieldBan, Sun } from "lucide-react"
+import { ChevronsUpDown, FileText, KeyRound, LayoutGrid, LogOut, Mail, Monitor, Moon, Plus, ShieldBan, Sun } from "lucide-react"
 import type { FormSummary } from "~/server/forms.server"
 import { NewFormDialog } from "~/components/new-form-dialog"
 import {
@@ -92,6 +92,7 @@ export function AppSidebar({ forms, username }: { forms: FormSummary[]; username
           <SidebarGroupContent>
             <SidebarMenu>
               <NavItem to="/keys" icon={KeyRound} label="API keys" active={pathname === "/keys"} />
+              <NavItem to="/email" icon={Mail} label="Email" active={pathname === "/email"} />
               <NavItem to="/blocked-ips" icon={ShieldBan} label="Blocked IPs" active={pathname === "/blocked-ips"} />
             </SidebarMenu>
           </SidebarGroupContent>

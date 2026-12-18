@@ -8,6 +8,7 @@ export default [
   layout("routes/dashboard.tsx", [
     route("forms", "routes/forms.tsx"),
     route("keys", "routes/keys.tsx"),
+    route("email", "routes/email.tsx"),
     route("blocked-ips", "routes/blocked-ips.tsx"),
 
     route("forms/:formId", "routes/form.tsx", [
@@ -16,6 +17,7 @@ export default [
       route("fields", "routes/form.fields.tsx"),
       route("connect", "routes/form.connect.tsx"),
       route("webhook", "routes/form.webhook.tsx"),
+      route("email", "routes/form.email.tsx"),
       route("api", "routes/form.api.tsx"),
       route("protection", "routes/form.protection.tsx"),
       route("settings", "routes/form.settings.tsx"),

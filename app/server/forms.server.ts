@@ -27,19 +27,23 @@ export type FormRow = {
   webhook_url: string | null
   webhook_secret: string | null
   webhook_headers: string
+  email_enabled: number
+  email_to: string
+  email_reply_to_field: string
   retention_days: number
   created_at: number
   updated_at: number
 }
 
-type BoolColumn = "enabled" | "schema_enforced" | "turnstile_enabled" | "webhook_enabled"
-type JsonColumn = "fields" | "allowed_origins" | "webhook_headers"
+type BoolColumn = "enabled" | "schema_enforced" | "turnstile_enabled" | "webhook_enabled" | "email_enabled"
+type JsonColumn = "fields" | "allowed_origins" | "webhook_headers" | "email_to"
 
 export type FormConfig = Omit<FormRow, BoolColumn | JsonColumn> &
   Record<BoolColumn, boolean> & {
     fields: FieldDef[]
     allowed_origins: string[]
     webhook_headers: Record<string, string>
+    email_to: string[]
   }
 
 export function parseForm(row: FormRow): FormConfig {
@@ -49,9 +53,12 @@ export function parseForm(row: FormRow): FormConfig {
     schema_enforced: row.schema_enforced === 1,
     turnstile_enabled: row.turnstile_enabled === 1,
     webhook_enabled: row.webhook_enabled === 1,
+    email_enabled: row.email_enabled === 1,
     fields: safeJsonParse<FieldDef[]>(row.fields, []),
     allowed_origins: safeJsonParse<string[]>(row.allowed_origins, []),
     webhook_headers: safeJsonParse<Record<string, string>>(row.webhook_headers, {}),
+    email_to: safeJsonParse<string[]>(row.email_to, []),
+    email_reply_to_field: row.email_reply_to_field ?? "",
     retention_days: row.retention_days ?? 0,
   }
 }
@@ -213,4 +220,14 @@ export async function updateWebhook(env: Env, id: string, s: WebhookSettings): P
 export async function setWebhookSecret(env: Env, id: string, secret: string): Promise<void> {
   await env.DB.prepare("UPDATE forms SET webhook_secret = ?, updated_at = ? WHERE id = ?").bind(secret, Date.now(), id).run()
   forget(id)
+}
+
+export type EmailFormSettings = { enabled: boolean; to: string[]; reply_to_field: string }
+
+export async function updateEmail(env: Env, id: string, s: EmailFormSettings): Promise<boolean> {
+  const res = await env.DB.prepare("UPDATE forms SET email_enabled = ?, email_to = ?, email_reply_to_field = ?, updated_at = ? WHERE id = ?")
+    .bind(s.enabled ? 1 : 0, JSON.stringify(s.to), s.reply_to_field, Date.now(), id)
+    .run()
+  forget(id)
+  return res.meta.changes > 0
 }

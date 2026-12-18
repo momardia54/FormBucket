@@ -1,5 +1,6 @@
 // Work done by the cron trigger (every minute).
 import { processDueDeliveries } from "./webhook.server"
+import { processDueEmails } from "./email.server"
 import { pruneExpiredBlocks } from "./blocks.server"
 
 const DAY = 86_400_000
@@ -10,6 +11,7 @@ const RETENTION_BATCH = 5000
 
 export async function runScheduled(env: Env, ctx: ExecutionContext, now = new Date()) {
   ctx.waitUntil(processDueDeliveries(env))
+  ctx.waitUntil(processDueEmails(env))
   // Housekeeping once an hour.
   if (now.getUTCMinutes() === 0) {
     ctx.waitUntil(pruneOldData(env))
@@ -25,6 +27,7 @@ export async function pruneOldData(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM login_attempts WHERE created_at < ?").bind(now - DAY),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
     env.DB.prepare("DELETE FROM webhook_deliveries WHERE status != 'pending' AND created_at < ?").bind(now - DELIVERY_RETENTION_DAYS * DAY),
+    env.DB.prepare("DELETE FROM email_deliveries WHERE status != 'pending' AND created_at < ?").bind(now - DELIVERY_RETENTION_DAYS * DAY),
   ])
 }
 

@@ -17,6 +17,9 @@ const PRIVATE_HOST = [
   /(^|\.)(localtest\.me|lvh\.me|vcap\.me|nip\.io|sslip\.io|xip\.io)$/i,
 ]
 
+/** True for localhost, private, link-local and loopback-resolving names. `hostname` as in URL.hostname (IPv6 in brackets). */
+export const isPrivateHost = (hostname: string) => PRIVATE_HOST.some((re) => re.test(hostname))
+
 /** Returns an error message, or null when the URL is acceptable. */
 export function validateWebhookUrl(raw: string, allowPrivate = false, selfHost?: string): string | null {
   let url: URL
@@ -29,7 +32,7 @@ export function validateWebhookUrl(raw: string, allowPrivate = false, selfHost?:
   if (url.username || url.password) return "Put credentials in a custom header, not in the URL"
   // A webhook that posts back into this Worker would loop: submission, webhook, submission.
   if (selfHost && url.host.toLowerCase() === selfHost.toLowerCase()) return "The webhook cannot point at this FormBucket"
-  if (!allowPrivate && PRIVATE_HOST.some((re) => re.test(url.hostname))) return "The webhook must point to a public address"
+  if (!allowPrivate && isPrivateHost(url.hostname)) return "The webhook must point to a public address"
   return null
 }
 

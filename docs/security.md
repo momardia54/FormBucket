@@ -28,10 +28,17 @@
 - API keys: 40 random characters, only their SHA-256 is stored, cannot edit or delete submissions, forms or settings (they can manage consumer cursors), optionally scoped to one form (a scoped key gets `403` on every other form).
 - Webhooks are signed, time-limited (10 s), do not follow redirects, and refuse private, loopback and self-referencing targets. Custom headers cannot override protocol headers.
 
+**Email**
+
+- The SMTP password is stored in your D1 database, like the Turnstile secret and the webhook secret, and is never sent back to the browser: the Email page only shows whether one is saved. It does not appear in errors or logs.
+- Connections use SSL/TLS or STARTTLS (a server that does not offer STARTTLS is refused, never downgraded). Unencrypted SMTP is accepted only when the dashboard runs on localhost. Port 25 and private hosts are refused.
+- Header values are stripped of line breaks, so submitted text cannot add email headers, and all values are escaped in the HTML.
+- Notification emails contain the submission data, so it leaves Cloudflare through your mail provider and into the recipients' mailboxes. Only enable email for data you are happy to send that way.
+
 **Data**
 
 - CSV exports neutralise cells that could run as spreadsheet formulas.
-- Everything is stored in your own D1 database in your own Cloudflare account. Nothing leaves it except webhook calls to URLs you configure.
+- Everything is stored in your own D1 database in your own Cloudflare account. Nothing leaves it except webhook calls to URLs you configure and notification emails sent through your SMTP server.
 
 **What FormBucket does not protect against**
 
